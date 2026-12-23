@@ -12,11 +12,24 @@ constexpr bigtime_t kUpdateInterval = 50000;
 } // namespace
 
 
-ModalWindow::ModalWindow(const char* title, bool isResizable)
+ModalWindow::ModalWindow(const char* title)
 	:
-	BWindow(BRect(0, 0, 300, 100), title, B_TITLED_WINDOW_LOOK, B_MODAL_APP_WINDOW_FEEL,
-		B_NOT_ZOOMABLE | B_NOT_MINIMIZABLE | B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE
-			| (isResizable ? 0 : B_NOT_RESIZABLE)),
+	ModalWindow(title, BSize(300, 100), B_NOT_RESIZABLE)
+{
+}
+
+
+ModalWindow::ModalWindow(const char* title, BSize initialSize)
+	:
+	ModalWindow(title, initialSize, 0)
+{
+}
+
+
+ModalWindow::ModalWindow(const char* title, BSize initialSize, uint32 flags)
+	:
+	BWindow(BRect(BPoint(0, 0), initialSize), title, B_TITLED_WINDOW_LOOK, B_MODAL_APP_WINDOW_FEEL,
+		B_NOT_ZOOMABLE | B_NOT_MINIMIZABLE | B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE | flags),
 	fDone(create_sem(0, "modal window"))
 {
 }

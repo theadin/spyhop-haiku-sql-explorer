@@ -257,7 +257,8 @@ TEST_CASE("Explain works on one statement and never runs a second one")
 }
 
 
-TEST_CASE("Grid: selection, sorting and copying")
+// tools/app-tests.sh runs the tests of this suite alone, because all programs share the clipboard
+TEST_CASE("Grid: selection, sorting and copying" * doctest::test_suite("clipboard"))
 {
 	OpenWorkspace open("grid");
 	open.RunAll("SELECT 2 AS n, 'b' AS t UNION ALL SELECT 10, 'a' UNION ALL SELECT 1, NULL");

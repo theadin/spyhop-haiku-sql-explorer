@@ -43,7 +43,11 @@ public:
 		kMessageDuplicateLine = 'wdup',
 		kMessageSuggest = 'wsug',
 		kMessageCommit = 'wcom',
-		kMessageRollback = 'wrol'
+		kMessageRollback = 'wrol',
+		kMessageFind = 'wfnd',
+		kMessageFindNext = 'wfnx',
+		kMessageFindPrevious = 'wfpr',
+		kMessageFilterColumns = 'wfcl'
 	};
 
 	explicit WorkspaceView(const std::shared_ptr<ServerConnection>& connection);

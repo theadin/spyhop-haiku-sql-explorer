@@ -23,6 +23,10 @@ rgb_color Modified();
 rgb_color Added();
 rgb_color Deleted();
 
+// The background of what was found, and of the place the user is at
+rgb_color Found();
+rgb_color FoundCurrent();
+
 } // namespace spyhop::Colours
 
 

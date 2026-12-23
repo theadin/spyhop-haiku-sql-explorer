@@ -23,8 +23,10 @@
 #include "app/grid/ResultGrid.h"
 #include "app/support/ClipboardText.h"
 #include "app/support/Colours.h"
+#include "app/support/FindBar.h"
 #include "app/support/Question.h"
 #include "app/support/TabPanel.h"
+#include "app/support/ViewTools.h"
 #include "app/workspace/ResultView.h"
 #include "app/workspace/SqlTextWindow.h"
 #include "core/db/DbError.h"
@@ -111,6 +113,7 @@ SqlTabView::SqlTabView(const std::shared_ptr<ServerConnection>& connection, cons
 	fSchema(state.schema),
 	fIsModified(state.isModified),
 	fEditor(new SqlEditor("editor")),
+	fFindBar(new FindBar()),
 	fResults(new TabPanel("results"))
 {
 	// The buttons and menus above the editor
@@ -158,7 +161,10 @@ SqlTabView::SqlTabView(const std::shared_ptr<ServerConnection>& connection, cons
 	BSplitView* split = new BSplitView(B_VERTICAL, 5);
 	fEditor->SetExplicitMinSize(BSize(100, 60));
 	fResults->SetExplicitMinSize(BSize(100, 60));
-	split->AddChild(fEditor, 2);
+	BGroupView* editorGroup = new BGroupView(B_VERTICAL, 0);
+	editorGroup->AddChild(fFindBar);
+	editorGroup->AddChild(fEditor);
+	split->AddChild(editorGroup, 2);
 	split->AddChild(fResults, 3);
 	BLayoutBuilder::Group<>(this, B_VERTICAL, 0)
 		.AddGroup(B_HORIZONTAL, B_USE_SMALL_SPACING)
@@ -181,6 +187,7 @@ SqlTabView::SqlTabView(const std::shared_ptr<ServerConnection>& connection, cons
 		.End();
 	fProgress->Hide();
 	fTransactionBar->Hide();
+	fFindBar->Hide();
 
 	// The editor
 	fEditor->SetFontSize(AppServices::Get().settings.editorFontSize);
@@ -193,7 +200,21 @@ SqlTabView::SqlTabView(const std::shared_ptr<ServerConnection>& connection, cons
 			TitleChanged();
 		}
 		Changed();
+
+		// What was found has moved
+		if (!fFindBar->IsHidden(fFindBar))
+			SearchEditor(fEditor->Caret(), false);
 	};
+	fFindBar->onTextChanged = [this](const std::string& text) {
+		fFind.SetText(text);
+		SearchEditor(fEditor->SelectionStart(), true);
+	};
+	fFindBar->onOptionsChanged = [this](const TextSearch::Options& options) {
+		fFind.SetOptions(options);
+		SearchEditor(fEditor->SelectionStart(), true);
+	};
+	fFindBar->onStep = [this](bool isForward) { FindNext(isForward); };
+	fFindBar->onClose = [this] { CloseFind(); };
 	fEditor->onFilesDropped = [this](const std::vector<entry_ref>& files) {
 		if (onFilesDropped)
 			onFilesDropped(files);
@@ -589,6 +610,7 @@ SqlTabView::Start(std::vector<SqlStatement> statements, const SessionSettings& s
 	fLiveResults.clear();
 	fStatements = statements;
 	fStatementIndex = 0;
+	fNewResultCount = 0;
 	SetStatus("Connecting…");
 	UpdateButtons();
 	const BMessage tick(kMessageTick);
@@ -654,6 +676,7 @@ SqlTabView::ShowNewResults()
 	for (size_t i = fLiveResults.size(); i < resultSets.size(); i++) {
 		ResultView* view = new ResultView(resultSets[i], fStatements[fStatementIndex].text);
 		view->onApply = [this, view] { ApplyEdits(view); };
+		const size_t number = fNewResultCount++;
 		fLiveResults.push_back(view);
 
 		// Rows that are read again take the place of the old ones
@@ -663,10 +686,15 @@ SqlTabView::ShowNewResults()
 			const std::string label = fResults->LabelAt(index);
 			view->isKept = old->isKept;
 			fPlace = old->Grid()->CurrentPlace();
+			view->SetLook(old->CurrentLook());
 			fResults->RemoveTab(index);
 			fResults->InsertTab(index, view, label);
 		} else {
 			fResults->AddTab(view, "Result " + std::to_string(++fResultNumber));
+
+			// Running a script again keeps the filter and the find bar
+			if (number < fOldLooks.size())
+				view->SetLook(fOldLooks[number]);
 		}
 		fResults->SetTabToolTip(index, OneLine(view->Sql(), 400));
 		fResults->Select(index);
@@ -796,9 +824,13 @@ SqlTabView::RunFinished(const std::optional<std::string>& schema, const std::opt
 void
 SqlTabView::RemoveOldResults()
 {
+	fOldLooks.clear();
 	for (int i = fResults->CountTabs() - 1; i >= 0; i--) {
-		if (!dynamic_cast<ResultView*>(fResults->ContentAt(i))->isKept)
+		const ResultView* view = dynamic_cast<ResultView*>(fResults->ContentAt(i));
+		if (!view->isKept) {
+			fOldLooks.insert(fOldLooks.begin(), view->CurrentLook());
 			fResults->RemoveTab(i);
+		}
 	}
 	if (fResults->CountTabs() == 0)
 		fResultNumber = 0;
@@ -831,6 +863,95 @@ SqlTabView::ShowResultMenu(int index, BPoint screenWhere)
 	} else if (chosen == close) {
 		fResults->onCloseRequested(index);
 	}
+}
+
+
+// #pragma mark - Finding text
+
+
+ResultView*
+SqlTabView::FocusedResult() const
+{
+	for (const BView* view = Window()->CurrentFocus(); view != nullptr; view = view->Parent()) {
+		if (view == fResults)
+			return dynamic_cast<ResultView*>(fResults->SelectedContent());
+	}
+	return nullptr;
+}
+
+
+void
+SqlTabView::Find()
+{
+	if (ResultView* result = FocusedResult()) {
+		result->OpenFind();
+		return;
+	}
+
+	// A word that is selected is what the user looks for
+	const std::string selected = fEditor->Text().substr(fEditor->SelectionStart(),
+		fEditor->SelectionEnd() - fEditor->SelectionStart());
+	if (!selected.empty() && selected.size() <= 200 && selected.find('\n') == std::string::npos)
+		fFind.SetText(selected);
+	fFindBar->Set(fFind.Text(), fFind.Options());
+	SetShown(fFindBar, true);
+	SearchEditor(fEditor->SelectionStart(), true);
+	fFindBar->FocusText();
+}
+
+
+void
+SqlTabView::FindNext(bool isForward)
+{
+	if (ResultView* result = FocusedResult()) {
+		result->StepFind(isForward);
+		return;
+	}
+	if (fFindBar->IsHidden(fFindBar) || fFind.Text().empty()) {
+		Find();
+		return;
+	}
+
+	// From where the caret is now. The match before a place is the one before the first match behind it.
+	SearchEditor(isForward ? fEditor->SelectionEnd() : fEditor->SelectionStart(), isForward);
+	if (!isForward) {
+		fFind.Step(false);
+		ShowEditorMatches(true);
+	}
+}
+
+
+void
+SqlTabView::SearchEditor(size_t from, bool selects)
+{
+	fFind.Search(fEditor->Text(), from);
+	ShowEditorMatches(selects);
+}
+
+
+void
+SqlTabView::ShowEditorMatches(bool selects)
+{
+	const std::optional<TextSearch::Match> current = fFind.Current();
+	fEditor->ShowMatches(fFind.Matches(), selects && current ? &*current : nullptr);
+	fFindBar->SetStatus(fFind.StatusText(), fFind.HasError());
+}
+
+
+void
+SqlTabView::CloseFind()
+{
+	SetShown(fFindBar, false);
+	fEditor->ShowMatches({}, nullptr);
+	fEditor->MakeFocus();
+}
+
+
+void
+SqlTabView::FilterColumns()
+{
+	if (ResultView* result = dynamic_cast<ResultView*>(fResults->SelectedContent()))
+		result->FocusFilter();
 }
 
 

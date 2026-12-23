@@ -1,13 +1,20 @@
 #include "app/workspace/ResultView.h"
 
 #include <Button.h>
+#include <CheckBox.h>
 #include <LayoutBuilder.h>
 #include <StringView.h>
+#include <TextControl.h>
+#include <Window.h>
 
 #include <cstdio>
 
 #include "app/grid/ResultGrid.h"
+#include "app/support/FindBar.h"
 #include "app/support/Question.h"
+#include "app/support/ViewTools.h"
+#include "app/viewer/ValueWindow.h"
+#include "core/grid/GridCellText.h"
 #include "core/text/ByteSize.h"
 #include "core/text/NumberText.h"
 
@@ -19,6 +26,9 @@ constexpr uint32 kMessageAddRow = 'radd';
 constexpr uint32 kMessageDeleteRows = 'rdel';
 constexpr uint32 kMessageDiscard = 'rdis';
 constexpr uint32 kMessageApply = 'rapp';
+constexpr uint32 kMessageFilter = 'rflt';
+constexpr uint32 kMessagePreviousColumn = 'rprv';
+constexpr uint32 kMessageNextColumn = 'rnxt';
 
 } // namespace
 
@@ -35,8 +45,21 @@ ResultView::ResultView(const std::shared_ptr<ResultSet>& result, const std::stri
 	fDeleteButton(new BButton("delete", "Delete rows", new BMessage(kMessageDeleteRows))),
 	fDiscardButton(new BButton("discard", "Discard", new BMessage(kMessageDiscard))),
 	fApplyButton(new BButton("apply", "Apply changes…", new BMessage(kMessageApply))),
-	fSummaryView(new BStringView("summary", ""))
+	fFindBar(new FindBar()),
+	fSummaryView(new BStringView("summary", "")),
+	fFilterBox(new BTextControl("column filter", "Columns:", "", nullptr)),
+	fOnlyMatchingBox(new BCheckBox("only matching", "Only matching", new BMessage(kMessageFilter))),
+	fPreviousColumnButton(new BButton("previous column", "Previous", new BMessage(kMessagePreviousColumn))),
+	fNextColumnButton(new BButton("next column", "Next", new BMessage(kMessageNextColumn))),
+	fFilterStatus(new BStringView("filter status", ""))
 {
+	fFilterBox->SetModificationMessage(new BMessage(kMessageFilter));
+	fFilterBox->SetExplicitMinSize(BSize(170, B_SIZE_UNSET));
+	fFilterBox->SetExplicitMaxSize(BSize(260, B_SIZE_UNSET));
+	fFilterBox->SetToolTip("Part of a column name. Several parts with commas or blanks between them find any of them.");
+	fOnlyMatchingBox->SetValue(B_CONTROL_ON);
+	fOnlyMatchingBox->SetToolTip("On: other columns are hidden. Off: they stay, and Enter goes to the next column that matches.");
+	fSummaryView->SetExplicitMinSize(BSize(60, B_SIZE_UNSET));
 	fSummaryView->SetExplicitMaxSize(BSize(B_SIZE_UNLIMITED, B_SIZE_UNSET));
 	fSummaryView->SetTruncation(B_TRUNCATE_END);
 	fEditInfoView->SetExplicitMinSize(BSize(60, B_SIZE_UNSET));
@@ -52,18 +75,35 @@ ResultView::ResultView(const std::shared_ptr<ResultSet>& result, const std::stri
 			.Add(fEditInfoView)
 			.Add(fEditButtons)
 		.End()
+		.Add(fFindBar)
 		.Add(fGrid)
-		.AddGroup(B_HORIZONTAL)
+		.AddGroup(B_HORIZONTAL, B_USE_SMALL_SPACING)
 			.SetInsets(B_USE_SMALL_SPACING, 3, B_USE_SMALL_SPACING, 3)
 			.Add(fSummaryView)
+			.Add(fFilterStatus)
+			.Add(fPreviousColumnButton)
+			.Add(fNextColumnButton)
+			.Add(fFilterBox)
+			.Add(fOnlyMatchingBox)
 		.End();
 	fEditButtons->Hide();
+	fFindBar->Hide();
+	fPreviousColumnButton->Hide();
+	fNextColumnButton->Hide();
 	fGrid->onSelectionChanged = [this] {
 		UpdateSummary();
 		fDeleteButton->SetEnabled(!fIsLocked && fGrid->Selection().HasSelection());
 	};
 	fGrid->onEdited = [this] { UpdateEditing(); };
 	fGrid->onValueRefused = [this](const std::string& message) { SetEditInfo(message); };
+	fGrid->onCellInvoked = [this](int row, int column) { ShowValue(row, column); };
+
+	// The find bar
+	fGrid->onFindChanged = [this] { fFindBar->SetStatus(fGrid->Find().StatusText(), fGrid->Find().HasError()); };
+	fFindBar->onTextChanged = [this](const std::string& text) { fGrid->Find().SetText(text); };
+	fFindBar->onOptionsChanged = [this](const TextSearch::Options& options) { fGrid->Find().SetOptions(options); };
+	fFindBar->onStep = [this](bool isForward) { fGrid->Find().Step(isForward); };
+	fFindBar->onClose = [this] { CloseFind(); };
 	UpdateSummary();
 }
 
@@ -74,6 +114,27 @@ ResultView::AttachedToWindow()
 	BGroupView::AttachedToWindow();
 	for (BButton* button : { fAddButton, fDeleteButton, fDiscardButton, fApplyButton })
 		button->SetTarget(this);
+	for (BButton* button : { fPreviousColumnButton, fNextColumnButton })
+		button->SetTarget(this);
+	fFilterBox->SetTarget(this);
+	fOnlyMatchingBox->SetTarget(this);
+
+	// Enter goes to the grid, or to the next column that matches. Escape clears the box, and then leaves it.
+	fFilterBox->TextView()->AddFilter(new KeyFilter([this](char key, bool hasShift) {
+		if (key != B_ENTER && key != B_ESCAPE)
+			return false;
+		UpdateFilter();
+		if (key == B_ESCAPE && fGrid->Filter().IsActive()) {
+			fFilterBox->SetText("");
+			UpdateFilter();
+		} else if (key == B_ENTER && fGrid->Filter().CanStep()) {
+			fGrid->StepFilter(!hasShift);
+			UpdateFilter();
+		} else {
+			fGrid->MakeFocus();
+		}
+		return true;
+	}));
 }
 
 
@@ -93,6 +154,14 @@ ResultView::MessageReceived(BMessage* message)
 					+ NumberText::WithThousands(PendingCount()) + " row(s)? They have not been saved.", "Discard")) {
 				fGrid->DiscardEdits();
 			}
+			break;
+		case kMessageFilter:
+			UpdateFilter();
+			break;
+		case kMessagePreviousColumn:
+		case kMessageNextColumn:
+			fGrid->StepFilter(message->what == kMessageNextColumn);
+			UpdateFilter();
 			break;
 		case kMessageApply:
 			// An open text box belongs to the changes
@@ -156,6 +225,110 @@ ResultView::SetEditInfo(const std::string& text)
 {
 	fEditInfo = text;
 	fEditInfoView->SetText(text.c_str());
+}
+
+
+// #pragma mark - Finding cells and columns
+
+
+void
+ResultView::OpenFind()
+{
+	SetShown(fFindBar, true);
+	fFindBar->Set(fGrid->Find().Text(), fGrid->Find().Options());
+	fGrid->OpenFind();
+	fFindBar->FocusText();
+}
+
+
+void
+ResultView::StepFind(bool isForward)
+{
+	if (fGrid->Find().IsOpen())
+		fGrid->Find().Step(isForward);
+	else
+		OpenFind();
+}
+
+
+void
+ResultView::CloseFind()
+{
+	fGrid->Find().Close();
+	SetShown(fFindBar, false);
+	fGrid->MakeFocus();
+}
+
+
+void
+ResultView::FocusFilter()
+{
+	fFilterBox->MakeFocus();
+	fFilterBox->TextView()->SelectAll();
+}
+
+
+void
+ResultView::UpdateFilter()
+{
+	// The message of the box also arrives after the app changed its text
+	const std::string text = fFilterBox->Text();
+	const bool isOnlyMatching = fOnlyMatchingBox->Value() == B_CONTROL_ON;
+	if (text != fGrid->Filter().Text() || isOnlyMatching != fGrid->Filter().IsOnlyMatching())
+		fGrid->SetFilter(text, isOnlyMatching);
+	fFilterStatus->SetText(fGrid->Filter().StatusText().c_str());
+	for (BButton* button : { fPreviousColumnButton, fNextColumnButton })
+		SetShown(button, fGrid->Filter().CanStep());
+	UpdateSummary();
+}
+
+
+ResultView::Look
+ResultView::CurrentLook() const
+{
+	GridFind& find = fGrid->Find();
+	return { fGrid->Filter().Text(), fGrid->Filter().IsOnlyMatching(), find.Text(), find.Options(), find.IsOpen() };
+}
+
+
+void
+ResultView::SetLook(const Look& look)
+{
+	fFilterBox->SetText(look.filterText.c_str());
+	fOnlyMatchingBox->SetValue(look.isOnlyMatching ? B_CONTROL_ON : B_CONTROL_OFF);
+	UpdateFilter();
+	fGrid->Find().SetText(look.findText);
+	fGrid->Find().SetOptions(look.findOptions);
+	fFindBar->Set(look.findText, look.findOptions);
+	if (look.isFindOpen) {
+		SetShown(fFindBar, true);
+		fGrid->OpenFind();
+	}
+}
+
+
+void
+ResultView::ShowValue(int row, int column)
+{
+	const ResultColumn info = fGrid->Column(column);
+	const CellValue value = fGrid->Value(row, column);
+	if (info.kind == ValueKind::Binary && value) {
+		ValueWindow::ShowBytes(Window(), "Value: " + info.name + " (binary, " + ByteSize::FormatShort(value->size()) + ")",
+			std::string(*value));
+		return;
+	}
+	if (!fGrid->CanEdit(row, column)) {
+		ValueWindow::ShowText(Window(), "Value: " + info.name + (value ? "" : " (NULL)"),
+			value ? GridCellText::ClipboardText(value, info) : "");
+		return;
+	}
+
+	// As in the grid, a value that was not changed is no edit, so NULL stays NULL
+	const std::string text = CellInput::EditText(value, info);
+	const std::optional<std::string> edited
+		= ValueEditWindow::Edit(Window(), "Edit value: " + info.name + (value ? "" : " (NULL)"), text);
+	if (edited && *edited != text)
+		fGrid->SetText(row, column, *edited);
 }
 
 

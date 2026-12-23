@@ -12,12 +12,14 @@
 
 #include "app/grid/ResultGrid.h"
 #include "app/workspace/LogViews.h"
+#include "app/workspace/ResultView.h"
 #include "app/workspace/TabSession.h"
 #include "core/db/EditRunner.h"
 #include "core/edit/TransactionState.h"
 #include "core/model/StatementResult.h"
 #include "core/sql/SqlStatementCheck.h"
 #include "core/store/SessionStore.h"
+#include "core/text/TextFind.h"
 
 class BButton;
 class BCheckBox;
@@ -28,7 +30,7 @@ class BStringView;
 
 namespace spyhop {
 
-class ResultView;
+class FindBar;
 class ServerConnection;
 class SqlEditor;
 class TabPanel;
@@ -99,6 +101,16 @@ public:
 	// the user has to choose a file first.
 	void AskToClose(std::function<void()> close);
 
+	// ---- Finding text ----
+
+	// In the result when the user is there, otherwise in the editor
+	void Find();
+	void FindNext(bool isForward);
+
+	// To the box that finds columns of the result
+	void FilterColumns();
+	FindBar* EditorFindBar() const { return fFindBar; }
+
 	// ---- Transactions ----
 
 	// Asks first when something waits for COMMIT
@@ -125,6 +137,10 @@ private:
 		Commit
 	};
 
+	ResultView* FocusedResult() const;
+	void SearchEditor(size_t from, bool selects);
+	void ShowEditorMatches(bool selects);
+	void CloseFind();
 	SessionSettings Settings() const;
 	ScriptListener NoteListener();
 	void Perform(const std::string& status, std::function<void(DbSession&)> job,
@@ -178,6 +194,9 @@ private:
 	// The result that is being read again after its edits were saved. The new one takes its place.
 	std::shared_ptr<ResultSet> fReplacedResult;
 	ResultGrid::Place fPlace;
+	// The filters and find bars of the results that were removed, for the new ones in the same order
+	std::vector<ResultView::Look> fOldLooks;
+	TextFind fFind;
 	TransactionState fTransaction;
 	std::vector<SqlStatement> fStatements;
 	int fStatementIndex = 0;
@@ -185,6 +204,8 @@ private:
 	// The tabs of the running statement
 	std::vector<ResultView*> fLiveResults;
 	int fResultNumber = 0;
+	// How many results the running script has given
+	size_t fNewResultCount = 0;
 	bool fHasChangedStructure = false;
 	bigtime_t fHighlightStart = 0;
 	bool fIsHighlighted = false;
@@ -196,6 +217,7 @@ private:
 	std::string fStatusText;
 
 	SqlEditor* fEditor;
+	FindBar* fFindBar;
 	TabPanel* fResults;
 	BButton* fExecuteAllButton;
 	BButton* fExecuteCurrentButton;

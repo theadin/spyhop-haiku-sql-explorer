@@ -260,3 +260,11 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 - **Decided:** text pasted into one selected cell goes in as it is, also with tabs and line breaks. A block needs more than one selected cell, as in the C# app.
 - **Fixed on the way:** every SQL tab has its own `TaskQueue`; before, answers for a closed tab could reach a view that was gone.
 - **Not tested:** real mouse and keyboard use.
+
+### 2026-12-23: Cell viewers, find and column filter
+
+- **Built:** the value window (Text, JSON, XML, CSV, Decode, Changes; Image and Hex for bytes), editing a value in it, the find bar for results and for the editor, and the column filter.
+- **Tested from the Haiku PC on MySQL 8.0 and 8.4 and MariaDB 10.11 (without and with TLS) and 11.4:** all 25 window tests, 5 of them new, and the unit tests of the core.
+- **Decided:** nesting deeper than 200 is not formatted. Regular expressions are POSIX ones and work on bytes.
+- **Not planned:** opening a result, output or history tab in a maximized window with a double click.
+- **Not tested:** real mouse and keyboard use.

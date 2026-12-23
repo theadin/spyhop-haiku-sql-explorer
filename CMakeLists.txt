@@ -46,9 +46,11 @@ add_library(spyhop_core STATIC
 	core/edit/EditableResult.cpp
 	core/edit/ResultEdits.cpp
 	core/edit/TransactionState.cpp
+	core/grid/ColumnFilter.cpp
 	core/grid/GridCellText.cpp
 	core/grid/GridClipboard.cpp
 	core/grid/GridColumnSizer.cpp
+	core/grid/GridFind.cpp
 	core/grid/GridLayout.cpp
 	core/grid/GridPaste.cpp
 	core/grid/GridSelection.cpp
@@ -81,7 +83,16 @@ add_library(spyhop_core STATIC
 	core/store/TextFile.cpp
 	core/text/ByteSize.cpp
 	core/text/NumberText.cpp
+	core/text/TextFind.cpp
+	core/text/TextSearch.cpp
 	core/text/UtcTime.cpp
+	core/viewer/CellTextAnalysis.cpp
+	core/viewer/CsvText.cpp
+	core/viewer/HexDump.cpp
+	core/viewer/JsonText.cpp
+	core/viewer/LineDiff.cpp
+	core/viewer/ValueDecoder.cpp
+	core/viewer/XmlText.cpp
 )
 target_include_directories(spyhop_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(spyhop_core SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
@@ -96,6 +107,7 @@ add_executable(core_tests
 	tests/core/main.cpp
 	tests/core/ByteSizeTests.cpp
 	tests/core/EditTests.cpp
+	tests/core/FindTests.cpp
 	tests/core/GridCellTextTests.cpp
 	tests/core/GridLayoutTests.cpp
 	tests/core/GridSelectionTests.cpp
@@ -120,6 +132,7 @@ add_executable(core_tests
 	tests/core/TableReferenceTests.cpp
 	tests/core/TextTests.cpp
 	tests/core/TransactionTests.cpp
+	tests/core/ViewerTests.cpp
 )
 target_link_libraries(core_tests PRIVATE spyhop_core spyhop_warnings)
 add_test(NAME core_tests COMMAND core_tests)
@@ -163,6 +176,8 @@ if(HAIKU AND TARGET spyhop_db)
 		app/SpyhopApp.cpp
 		app/connection/ConnectionWindow.cpp
 		app/connection/ServerConnection.cpp
+		app/editor/CodeView.cpp
+		app/editor/EditorStyle.cpp
 		app/editor/SqlEditor.cpp
 		app/grid/CellEditor.cpp
 		app/grid/ResultGrid.cpp
@@ -170,6 +185,7 @@ if(HAIKU AND TARGET spyhop_db)
 		app/support/ClipboardText.cpp
 		app/support/Colours.cpp
 		app/support/ContextMenuFilter.cpp
+		app/support/FindBar.cpp
 		app/support/ModalWindow.cpp
 		app/support/PasswordStore.cpp
 		app/support/Question.cpp
@@ -177,6 +193,9 @@ if(HAIKU AND TARGET spyhop_db)
 		app/support/TaskQueue.cpp
 		app/support/TextPrompt.cpp
 		app/support/Worker.cpp
+		app/viewer/PictureView.cpp
+		app/viewer/ValueView.cpp
+		app/viewer/ValueWindow.cpp
 		app/workspace/LogViews.cpp
 		app/workspace/NavigatorView.cpp
 		app/workspace/ResultView.cpp
@@ -192,7 +211,7 @@ if(HAIKU AND TARGET spyhop_db)
 		${HAIKU_HEADERS}/scintilla ${HAIKU_HEADERS}/lexilla)
 	target_compile_definitions(spyhop_app PRIVATE SPYHOP_PLUGIN_DIRECTORY="${SPYHOP_MARIADB}/lib/plugin")
 	target_link_libraries(spyhop_app PUBLIC spyhop_db spyhop_core PRIVATE spyhop_warnings
-		PUBLIC scintilla lexilla columnlistview shared tracker localestub be)
+		PUBLIC scintilla lexilla columnlistview shared tracker translation localestub be)
 
 	# Not part of ctest: they open windows and need a server
 	add_executable(app_tests
@@ -200,11 +219,12 @@ if(HAIKU AND TARGET spyhop_db)
 		tests/app/EditTests.cpp
 		tests/app/HomeTests.cpp
 		tests/app/TestApp.cpp
+		tests/app/ViewerTests.cpp
 		tests/app/WindowPicture.cpp
 		tests/app/WorkspaceTests.cpp
 	)
 	target_compile_definitions(app_tests PRIVATE SPYHOP_PLUGIN_DIRECTORY="${SPYHOP_MARIADB}/lib/plugin")
-	target_link_libraries(app_tests PRIVATE spyhop_app spyhop_warnings translation)
+	target_link_libraries(app_tests PRIVATE spyhop_app spyhop_warnings)
 
 	add_executable(Spyhop app/main.cpp)
 	# No folder of the developer in the program: the package has the driver in "lib" next to it, where Haiku looks first.

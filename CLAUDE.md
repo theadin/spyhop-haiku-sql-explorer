@@ -57,6 +57,7 @@ sh tools/test-servers.sh stop    # remove those servers again
 - `haiku_devel` has to be the same build as the installed Haiku. After a Haiku update, missing system headers (`time.h`) mean it has to be updated too.
 - Do not install the `mariadb` package there: it sets up a database server that starts at every boot. The client library is built by `tools/build-connector.sh` (run it on the Haiku PC) into `~/spyhop-sdk/connector-c/install`, and the package ships that same file.
 - `LIBRARY_PATH` replaces Haiku's default library folders when it is not set yet, so include `%A/lib:/boot/system/lib`.
+- `tools/app-tests.sh` tests all servers at the same time. A test that uses the clipboard belongs in the doctest suite "clipboard", which runs alone, because all programs share it.
 - **Ask the user before** starting the app or a test program, starting database containers, downloading a file, or installing a package.
 
 ## Conventions
@@ -68,6 +69,8 @@ sh tools/test-servers.sh stop    # remove those servers again
 - Every `SqlTabView` has a `TaskQueue` of its own, so answers that arrive after the tab was closed are dropped. A view must never hand its lambdas to the queue of its parent.
 - Editing results: `ResultEdits` holds the edits on top of the rows that were read, `EditStatements` turns them into SQL with parameters, and `EditRunner` runs them on the tab's own session, in a transaction or behind a savepoint. Edits of a result go through `ReviewWindow::Edit`.
 - `TransactionState` counts what waits for COMMIT, because no server reports it. Every statement the app runs on a tab's session has to be reported to it.
+- `ResultGrid` numbers rows and columns as they are on screen. `DataRow` and `DataColumn` give the numbers in the result, which differ when it is sorted or columns are hidden. What is remembered between runs uses the result's columns.
+- A dialog that can be resized gives `ModalWindow` its first size. Without one it is as small as its content allows.
 - Dialogs and questions wait for their answer (`ModalWindow::Go`, `Question::Ask`), and the window behind them handles nothing meanwhile.
 - Scintilla makes its fonts only once it is in a window, and crashes when it needed them earlier. `SqlEditor::AllAttached` takes care of that.
 - Text in `core/` is UTF-8 and offsets are bytes, as in Scintilla. Values of a result stay the text the server sent; `ValueKind` says how to show and sort them.

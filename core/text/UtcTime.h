@@ -15,4 +15,8 @@ std::string ToText(TimePoint time);
 // Reads that form back; a fraction of a second is ignored. Empty when the text is something else.
 std::optional<TimePoint> FromText(std::string_view text);
 
+// A time in seconds since 1970 as "2026-01-02 03:04:05", for any year from 1 to 9999
+std::string ToDateTimeText(std::chrono::sys_seconds time);
+
 } // namespace spyhop::UtcTime
+

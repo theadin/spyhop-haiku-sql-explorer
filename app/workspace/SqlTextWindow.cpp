@@ -87,7 +87,7 @@ ReviewWindow::SetResponder(Responder responder)
 ReviewWindow::ReviewWindow(const std::string& title, const std::string& explanation, const std::string& shownSql,
 	const std::vector<std::string>& buttons, bool isEditable)
 	:
-	ModalWindow(title.c_str(), true)
+	ModalWindow(title.c_str(), BSize(740, 460))
 {
 	// What will happen
 	BTextView* text = new BTextView("explanation");

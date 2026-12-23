@@ -54,6 +54,20 @@ Deleted()
 	return mix_color(ui_color(B_DOCUMENT_BACKGROUND_COLOR), make_color(230, 50, 50), IsDark() ? 70 : 60);
 }
 
+
+rgb_color
+Found()
+{
+	return mix_color(ui_color(B_DOCUMENT_BACKGROUND_COLOR), make_color(255, 215, 0), IsDark() ? 95 : 140);
+}
+
+
+rgb_color
+FoundCurrent()
+{
+	return mix_color(ui_color(B_DOCUMENT_BACKGROUND_COLOR), make_color(255, 135, 0), IsDark() ? 160 : 190);
+}
+
 } // namespace Colours
 
 

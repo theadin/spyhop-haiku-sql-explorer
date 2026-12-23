@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 
 #include "app/support/ClipboardText.h"
 #include "app/support/Colours.h"
@@ -44,6 +45,7 @@ constexpr uint32 kMessageCopyCsv = 'gcpc';
 constexpr uint32 kMessageSetNull = 'gnul';
 constexpr uint32 kMessageCurrentTime = 'gnow';
 constexpr uint32 kMessageDeleteRows = 'gdel';
+constexpr uint32 kMessageExpand = 'gexp';
 
 // Width of the mark beside the number of a row with edits
 constexpr float kEditMarkWidth = 3;
@@ -232,7 +234,7 @@ public:
 	{
 		if (fDrag == Drag::ColumnEdge) {
 			const double left = NumberWidth() + fGrid.fLayout.ColumnLeft(fDragColumn) - fGrid.fLeft;
-			fGrid.fLayout.SetColumnWidth(fDragColumn, where.x - left);
+			fGrid.SetColumnWidth(fDragColumn, where.x - left);
 			fGrid.UpdateScrollBars();
 			Invalidate();
 			return;
@@ -342,6 +344,10 @@ public:
 				break;
 			case kMessageDeleteRows:
 				fGrid.DeleteSelectedRows();
+				break;
+			case kMessageExpand:
+				if (const std::optional<GridCell> active = fGrid.fSelection.Active())
+					fGrid.onCellInvoked(active->row, active->column);
 				break;
 			case B_COLORS_UPDATED:
 				Invalidate();
@@ -488,6 +494,10 @@ private:
 		menu->AddItem(new BMenuItem("Copy", new BMessage(B_COPY), 'C'));
 		menu->AddItem(new BMenuItem("Copy with column names", new BMessage(kMessageCopyWithHeaders)));
 		menu->AddItem(new BMenuItem("Copy as CSV", new BMessage(kMessageCopyCsv)));
+		if (fGrid.onCellInvoked) {
+			menu->AddSeparatorItem();
+			menu->AddItem(new BMenuItem("Expand…", new BMessage(kMessageExpand)));
+		}
 
 		// Editing
 		if (fGrid.fEdits.Plan().IsEditable()) {
@@ -495,7 +505,7 @@ private:
 			menu->AddItem(new BMenuItem("Paste", new BMessage(B_PASTE), 'V'));
 			menu->AddItem(new BMenuItem("Set to NULL", new BMessage(kMessageSetNull)));
 			if (const std::optional<GridCell>& active = fGrid.fSelection.Active()) {
-				const auto label = GridPaste::CurrentTimeLabel(fGrid.fEdits.Columns()[active->column].typeName);
+				const auto label = GridPaste::CurrentTimeLabel(fGrid.Column(active->column).typeName);
 				if (label && fGrid.CanEdit(active->row, active->column))
 					menu->AddItem(new BMenuItem(label->c_str(), new BMessage(kMessageCurrentTime)));
 			}
@@ -519,26 +529,33 @@ private:
 		menu.AddItem(fit);
 		const BMenuItem* chosen = menu.Go(screenWhere);
 		if (chosen == copyName)
-			CopyToClipboard(fGrid.fEdits.Columns()[column].name);
+			CopyToClipboard(fGrid.Column(column).name);
 		else if (chosen == fit)
 			fGrid.FitColumn(column);
 	}
 
 	void DrawCell(int row, int column, BRect frame)
 	{
-		// Every second row is a little darker, and selected cells have the colour of a selected list item
-		const bool isSelected = fGrid.fSelection.IsSelected(row, column);
+		// Every second row is a little darker, and selected cells have the colour of a selected list item. The current
+		// match is always selected too, and has its own colour.
+		const int dataColumn = fGrid.DataColumn(column);
+		const bool isCurrentMatch = fGrid.fFind.Current() == GridCell{ row, dataColumn };
+		const bool isSelected = !isCurrentMatch && fGrid.fSelection.IsSelected(row, column);
 		const rgb_color document = ui_color(B_DOCUMENT_BACKGROUND_COLOR);
 		const int dataRow = fGrid.DataRow(row);
 		const ResultEdits::RowState state = fGrid.fEdits.StateOf(dataRow);
 		rgb_color background = row % 2 == 1 ? mix_color(document, ui_color(B_DOCUMENT_TEXT_COLOR), 8) : document;
-		if (isSelected)
+		if (isCurrentMatch)
+			background = Colours::FoundCurrent();
+		else if (isSelected)
 			background = ui_color(B_LIST_SELECTED_BACKGROUND_COLOR);
+		else if (fGrid.fFind.IsMatch({ row, dataColumn }))
+			background = Colours::Found();
 		else if (state == ResultEdits::RowState::Added)
 			background = Colours::Added();
 		else if (state == ResultEdits::RowState::Deleted)
 			background = Colours::Deleted();
-		else if (fGrid.fEdits.IsCellChanged(dataRow, column))
+		else if (fGrid.fEdits.IsCellChanged(dataRow, dataColumn))
 			background = Colours::Modified();
 		SetHighColor(background);
 		SetLowColor(background);
@@ -548,8 +565,8 @@ private:
 		StrokeLine(frame.RightTop(), frame.RightBottom());
 
 		// The value: NULL and binary data dimmed, numbers at the right
-		const ResultColumn& info = fGrid.fEdits.Columns()[column];
-		const CellValue value = fGrid.fEdits.Cell(dataRow, column);
+		const ResultColumn& info = fGrid.Column(column);
+		const CellValue value = fGrid.Value(row, column);
 		const rgb_color textColour = ui_color(isSelected ? B_LIST_SELECTED_ITEM_TEXT_COLOR : B_DOCUMENT_TEXT_COLOR);
 		SetHighColor(!value || info.kind == ValueKind::Binary ? mix_color(background, textColour, 135) : textColour);
 		DrawText(GridCellText::DisplayText(value, info), frame, info.kind == ValueKind::Number && value);
@@ -608,23 +625,31 @@ private:
 	void DrawTitle(int column)
 	{
 		const BRect frame = HeaderFrame(column);
-		const rgb_color panel = ui_color(B_PANEL_BACKGROUND_COLOR);
+		const int dataColumn = fGrid.DataColumn(column);
+		rgb_color panel = ui_color(B_PANEL_BACKGROUND_COLOR);
 		const rgb_color textColour = ui_color(B_PANEL_TEXT_COLOR);
+
+		// The columns that match the filter stand out
+		if (fGrid.fFilter.IsHighlighted(dataColumn)) {
+			panel = mix_color(panel, dataColumn == fGrid.fFilter.Current() ? Colours::FoundCurrent() : Colours::Found(), 200);
+			SetHighColor(panel);
+			FillRect(frame);
+		}
 		SetLowColor(panel);
 		SetHighColor(tint_color(panel, B_DARKEN_1_TINT));
 		StrokeLine(frame.RightTop(), frame.RightBottom());
 
 		// The name in bold, then the type while there is room
-		const ResultColumn& info = fGrid.fEdits.Columns()[column];
+		const ResultColumn& info = fGrid.Column(column);
 		float right = frame.right - kCellPadding;
-		if (column == fGrid.fSortedColumn)
+		if (dataColumn == fGrid.fSortedColumn)
 			right -= kSortArrowSpace;
 		const float baseline = frame.top + 5 + fAscent;
 		BFont nameFont(be_bold_font);
 
 		// In an editable result the columns that cannot be written are in italics
 		const EditableResult& plan = fGrid.fEdits.Plan();
-		if (plan.IsEditable() && !plan.targetColumns[column])
+		if (plan.IsEditable() && !plan.targetColumns[dataColumn])
 			nameFont.SetFace(B_BOLD_FACE | B_ITALIC_FACE);
 		SetFont(&nameFont);
 		SetHighColor(textColour);
@@ -640,7 +665,7 @@ private:
 		}
 
 		// The direction of the sorting
-		if (column == fGrid.fSortedColumn) {
+		if (dataColumn == fGrid.fSortedColumn) {
 			BRect arrow(right + 3, frame.top + 6, right + kSortArrowSpace, frame.bottom - 6);
 			be_control_look->DrawArrowShape(this, arrow, arrow, panel,
 				fGrid.fIsDescending ? BControlLook::B_DOWN_ARROW : BControlLook::B_UP_ARROW, 0, B_DARKEN_4_TINT);
@@ -664,6 +689,7 @@ ResultGrid::ResultGrid(std::shared_ptr<ResultSet> result)
 	:
 	BGridView("result grid", 0, 0),
 	fEdits(std::move(result)),
+	fFilter(fEdits.Columns()),
 	fCanvas(new GridCanvas(*this)),
 	fEditor(new CellEditor())
 {
@@ -688,7 +714,10 @@ ResultGrid::ResultGrid(std::shared_ptr<ResultSet> result)
 	GridLayout()->AddView(fColumnBar, 0, 1);
 
 	fLayout.SetRowHeight(fCanvas->RowHeight());
-	fSelection.Reset(0, fEdits.Result()->ColumnCount());
+	fShown.resize(fEdits.Columns().size());
+	std::iota(fShown.begin(), fShown.end(), 0);
+	fFind.onMoved = [this] { FindMoved(); };
+	fSelection.Reset(0, CountColumns());
 	fSelection.SetChangeHandler([this] {
 		fCanvas->Invalidate();
 		if (onSelectionChanged)
@@ -712,7 +741,8 @@ void
 ResultGrid::Update()
 {
 	const int rowCount = fEdits.RowCount();
-	if (rowCount == fLayout.RowCount())
+	const int oldRowCount = fLayout.RowCount();
+	if (rowCount == oldRowCount)
 		return;
 	fLayout.SetRowCount(rowCount);
 	fSelection.Resize(rowCount, fLayout.ColumnCount());
@@ -723,6 +753,7 @@ ResultGrid::Update()
 		SizeColumns();
 	}
 	UpdateScrollBars();
+	SearchAgain(std::min(oldRowCount, rowCount));
 	fCanvas->Invalidate();
 }
 
@@ -738,7 +769,7 @@ ResultGrid::SetComplete()
 std::string
 ResultGrid::DisplayText(int row, int column) const
 {
-	return GridCellText::DisplayText(fEdits.Cell(DataRow(row), column), fEdits.Columns()[column]);
+	return GridCellText::DisplayText(Value(row, column), Column(column));
 }
 
 
@@ -748,9 +779,9 @@ ResultGrid::Copy(bool withHeaders, GridClipboard::Format format)
 	if (!fSelection.HasSelection())
 		return;
 	const auto cellText = [this](int row, int column) {
-		return GridCellText::ClipboardText(fEdits.Cell(DataRow(row), column), fEdits.Columns()[column]);
+		return GridCellText::ClipboardText(Value(row, column), Column(column));
 	};
-	const auto columnName = [this](int column) { return fEdits.Columns()[column].name; };
+	const auto columnName = [this](int column) { return Column(column).name; };
 	CopyToClipboard(GridClipboard::BuildSelection(fSelection, cellText, columnName, withHeaders, format));
 }
 
@@ -763,8 +794,9 @@ ResultGrid::ToggleSort(int column)
 		return;
 	EndEdit();
 
-	if (column != fSortedColumn) {
-		fSortedColumn = column;
+	const int dataColumn = DataColumn(column);
+	if (dataColumn != fSortedColumn) {
+		fSortedColumn = dataColumn;
 		fIsDescending = false;
 	} else if (!fIsDescending) {
 		fIsDescending = true;
@@ -775,6 +807,7 @@ ResultGrid::ToggleSort(int column)
 
 	ApplySort();
 	fSelection.Reset(fLayout.RowCount(), fLayout.ColumnCount());
+	SearchAgain();
 	fCanvas->Invalidate();
 }
 
@@ -789,6 +822,118 @@ ResultGrid::ApplySort()
 			[this](int row) { return fEdits.Cell(row, fSortedColumn); }, fEdits.Columns()[fSortedColumn],
 			fIsDescending);
 	}
+}
+
+
+// #pragma mark - Columns
+
+
+int
+ResultGrid::ScreenColumn(int dataColumn) const
+{
+	const auto found = std::lower_bound(fShown.begin(), fShown.end(), dataColumn);
+	return found != fShown.end() && *found == dataColumn ? static_cast<int>(found - fShown.begin()) : -1;
+}
+
+
+void
+ResultGrid::SetFilter(const std::string& text, bool isOnlyMatching)
+{
+	EndEdit();
+	fFilter.SetText(text);
+	fFilter.SetOnlyMatching(isOnlyMatching);
+	ShowColumns();
+	if (fFilter.Current() >= 0)
+		ScrollToColumn(fFilter.Current());
+}
+
+
+void
+ResultGrid::StepFilter(bool isForward)
+{
+	fFilter.Step(isForward);
+	if (fFilter.Current() >= 0)
+		ScrollToColumn(fFilter.Current());
+	fCanvas->Invalidate();
+}
+
+
+void
+ResultGrid::ShowColumns()
+{
+	std::vector<int> all(fEdits.Columns().size());
+	std::iota(all.begin(), all.end(), 0);
+	std::vector<int> shown = fFilter.ShownColumns().value_or(all);
+	if (shown == fShown) {
+		fCanvas->Invalidate();
+		return;
+	}
+
+	// The selected cell stays selected while its column is there
+	std::optional<GridCell> active = fSelection.Active();
+	if (active)
+		active->column = DataColumn(active->column);
+	fShown = std::move(shown);
+	std::vector<double> widths;
+	for (const int column : fShown)
+		widths.push_back(fWidths[column]);
+	fLayout.SetColumnWidths(widths);
+	fSelection.Reset(fLayout.RowCount(), CountColumns());
+	fColumnBar->SetValue(0);
+	UpdateScrollBars();
+	if (active && ScreenColumn(active->column) >= 0) {
+		fSelection.SelectCell(active->row, ScreenColumn(active->column));
+		ScrollToColumn(ScreenColumn(active->column));
+	}
+	SearchAgain();
+	fCanvas->Invalidate();
+}
+
+
+void
+ResultGrid::SetColumnWidth(int column, double width)
+{
+	fLayout.SetColumnWidth(column, width);
+	fWidths[DataColumn(column)] = fLayout.ColumnWidth(column);
+}
+
+
+// #pragma mark - Finding text
+
+
+void
+ResultGrid::OpenFind()
+{
+	EndEdit();
+	std::optional<GridCell> start = fSelection.Active();
+	if (start)
+		start->column = DataColumn(start->column);
+	SearchAgain();
+	fFind.Open(start);
+}
+
+
+void
+ResultGrid::SearchAgain(int firstChangedRow)
+{
+	fFind.Update({ fLayout.RowCount(), [this](int row) { return DataRow(row); },
+		[this](int row, int column) { return fEdits.Cell(DataRow(row), column); }, fShown, fEdits.Columns() }, firstChangedRow);
+	if (fFind.IsOpen() && onFindChanged)
+		onFindChanged();
+}
+
+
+void
+ResultGrid::FindMoved()
+{
+	// The current match is the selected cell, so it can be copied
+	if (const std::optional<GridCell> current = fFind.Current()) {
+		fSelection.SelectCell(current->row, ScreenColumn(current->column));
+		ScrollToActiveCell();
+	}
+	fCanvas->Invalidate();
+	if (onFindChanged)
+		onFindChanged();
 }
 
 
@@ -822,7 +967,8 @@ ResultGrid::Editor() const
 bool
 ResultGrid::CanEdit(int row, int column) const
 {
-	return !fIsLocked && row >= 0 && row < fLayout.RowCount() && fEdits.IsCellEditable(DataRow(row), column);
+	return !fIsLocked && row >= 0 && row < fLayout.RowCount() && column >= 0 && column < CountColumns()
+		&& fEdits.IsCellEditable(DataRow(row), DataColumn(column));
 }
 
 
@@ -839,7 +985,7 @@ ResultGrid::BeginEdit(int row, int column, const std::optional<std::string>& typ
 	// The text box lies inside the frame of the cell, and not beyond the grid
 	BRect frame = fCanvas->CellFrame(row, column).InsetByCopy(1, 1);
 	frame.right = std::min(frame.right - 1, fCanvas->Bounds().right);
-	fStartText = CellInput::EditText(fEdits.Cell(DataRow(row), column), fEdits.Columns()[column]);
+	fStartText = CellInput::EditText(Value(row, column), Column(column));
 	fEditor->Open(frame, typed.value_or(fStartText), !typed);
 	fEditedCell = GridCell{ row, column };
 	fEditor->Show();
@@ -925,15 +1071,25 @@ ResultGrid::SetCellText(int row, int column, const std::string& text)
 {
 	if (!CanEdit(row, column))
 		return;
-	const std::optional<std::string> problem = fEdits.SetText(DataRow(row), column, text);
+	const std::optional<std::string> problem = fEdits.SetText(DataRow(row), DataColumn(column), text);
 	if (problem && onValueRefused)
 		onValueRefused(*problem);
 }
 
 
 void
+ResultGrid::SetText(int row, int column, const std::string& text)
+{
+	EndEdit();
+	SetCellText(row, column, text);
+	Edited();
+}
+
+
+void
 ResultGrid::Edited()
 {
+	SearchAgain();
 	fCanvas->Invalidate();
 	if (onEdited)
 		onEdited();
@@ -995,7 +1151,7 @@ ResultGrid::SetSelectedToNull()
 	for (const int row : fSelection.SelectedRows()) {
 		for (const int column : fSelection.SelectedColumns()) {
 			if (fSelection.IsSelected(row, column) && CanEdit(row, column))
-				fEdits.SetNull(DataRow(row), column);
+				fEdits.SetNull(DataRow(row), DataColumn(column));
 		}
 	}
 	Edited();
@@ -1041,7 +1197,7 @@ ResultGrid::EnterCurrentTime()
 	if (!fSelection.Active())
 		return;
 	const GridCell active = *fSelection.Active();
-	SetCellText(active.row, active.column, GridPaste::CurrentTimeText(fEdits.Columns()[active.column].typeName,
+	SetCellText(active.row, active.column, GridPaste::CurrentTimeText(Column(active.column).typeName,
 		UtcTime::ToText(std::chrono::system_clock::now())));
 	Edited();
 }
@@ -1065,16 +1221,27 @@ ResultGrid::AcceptEdits(const std::string& readOnlyReason)
 }
 
 
+ResultGrid::Place
+ResultGrid::CurrentPlace() const
+{
+	std::optional<GridCell> active = fSelection.Active();
+	if (active)
+		active->column = DataColumn(active->column);
+	return { fTopRow, fSortedColumn, fIsDescending, active };
+}
+
+
 void
 ResultGrid::ReturnTo(const Place& place)
 {
-	if (place.sortedColumn >= 0 && place.sortedColumn < fLayout.ColumnCount() && fIsComplete) {
+	if (place.sortedColumn >= 0 && place.sortedColumn < fEdits.Result()->ColumnCount() && fIsComplete) {
 		fSortedColumn = place.sortedColumn;
 		fIsDescending = place.isDescending;
 		ApplySort();
+		SearchAgain();
 	}
 	if (place.active)
-		fSelection.SelectCell(place.active->row, place.active->column);
+		fSelection.SelectCell(place.active->row, ScreenColumn(place.active->column));
 	fRowBar->SetValue(static_cast<float>(place.topRow));
 	fCanvas->Invalidate();
 }
@@ -1094,13 +1261,18 @@ ResultGrid::SizeColumns()
 		return MeasureText(text, kind == GridColumnSizer::TextKind::Header);
 	};
 	const int sampleCount = std::min(fLayout.RowCount(), GridColumnSizer::kSampleRowCount);
-	std::vector<double> widths;
+	fWidths.clear();
 	for (int column = 0; column < fEdits.Result()->ColumnCount(); column++) {
 		std::vector<CellValue> values;
 		for (int row = 0; row < sampleCount; row++)
 			values.push_back(fEdits.Cell(row, column));
-		widths.push_back(GridColumnSizer::Size(fEdits.Columns()[column], values, measure));
+		fWidths.push_back(GridColumnSizer::Size(fEdits.Columns()[column], values, measure));
 	}
+
+	// Some can be hidden already
+	std::vector<double> widths;
+	for (const int column : fShown)
+		widths.push_back(fWidths[column]);
 	fLayout.SetColumnWidths(widths);
 }
 
@@ -1114,10 +1286,10 @@ ResultGrid::FitColumn(int column)
 	};
 	std::vector<CellValue> values;
 	for (int row = 0; row < std::min(fLayout.RowCount(), GridColumnSizer::kSampleRowCount); row++)
-		values.push_back(fEdits.Cell(DataRow(row), column));
+		values.push_back(Value(row, column));
 	for (int row = fTopRow; row < std::min(fLayout.RowCount(), fTopRow + fCanvas->PageRows() + 1); row++)
-		values.push_back(fEdits.Cell(DataRow(row), column));
-	fLayout.SetColumnWidth(column, GridColumnSizer::Size(fEdits.Columns()[column], values, measure,
+		values.push_back(Value(row, column));
+	SetColumnWidth(column, GridColumnSizer::Size(Column(column), values, measure,
 		spyhop::GridLayout::kMaxResizedColumnWidth, GridCellText::kMaxDisplayLength));
 	UpdateScrollBars();
 	fCanvas->Invalidate();
@@ -1154,9 +1326,15 @@ ResultGrid::ScrollToActiveCell()
 		fRowBar->SetValue(static_cast<float>(active.row));
 	else if (active.row >= fTopRow + page)
 		fRowBar->SetValue(static_cast<float>(active.row - page + 1));
+	ScrollToColumn(active.column);
+}
 
-	const float left = static_cast<float>(fLayout.ColumnLeft(active.column));
-	const float right = left + static_cast<float>(fLayout.ColumnWidth(active.column));
+
+void
+ResultGrid::ScrollToColumn(int column)
+{
+	const float left = static_cast<float>(fLayout.ColumnLeft(column));
+	const float right = left + static_cast<float>(fLayout.ColumnWidth(column));
 	if (left < fLeft)
 		fColumnBar->SetValue(left);
 	else if (right > fLeft + fCanvas->CellsWidth())

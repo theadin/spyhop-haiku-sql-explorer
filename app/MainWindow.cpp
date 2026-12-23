@@ -77,6 +77,15 @@ MainWindow::CreateMenuBar()
 	fileMenu->AddItem(quitItem);
 	menuBar->AddItem(fileMenu);
 
+	// Edit menu
+	BMenu* editMenu = new BMenu("Edit");
+	editMenu->AddItem(new BMenuItem("Find…", new BMessage(WorkspaceView::kMessageFind), 'F'));
+	editMenu->AddItem(new BMenuItem("Find next", new BMessage(WorkspaceView::kMessageFindNext), 'G'));
+	editMenu->AddItem(new BMenuItem("Find previous", new BMessage(WorkspaceView::kMessageFindPrevious), 'G', B_SHIFT_KEY));
+	editMenu->AddItem(new BMenuItem("Find columns of the result", new BMessage(WorkspaceView::kMessageFilterColumns), 'F',
+		B_SHIFT_KEY));
+	menuBar->AddItem(editMenu);
+
 	// Query menu
 	BMenu* queryMenu = new BMenu("Query");
 	queryMenu->AddItem(new BMenuItem("Execute all", new BMessage(WorkspaceView::kMessageExecuteAll), B_RETURN, B_SHIFT_KEY));
@@ -116,7 +125,8 @@ MainWindow::MenusBeginning()
 			WorkspaceView::kMessageSaveFile, WorkspaceView::kMessageSaveFileAs, WorkspaceView::kMessageCloseSqlTab,
 			WorkspaceView::kMessageExecuteAll, WorkspaceView::kMessageExecuteCurrent, WorkspaceView::kMessageStop,
 			WorkspaceView::kMessageExplain, WorkspaceView::kMessageToggleComment, WorkspaceView::kMessageDuplicateLine,
-			WorkspaceView::kMessageSuggest }) {
+			WorkspaceView::kMessageSuggest, WorkspaceView::kMessageFind, WorkspaceView::kMessageFindNext,
+			WorkspaceView::kMessageFindPrevious, WorkspaceView::kMessageFilterColumns }) {
 		if (BMenuItem* item = KeyMenuBar()->FindItem(what))
 			item->SetEnabled(hasWorkspace);
 	}
@@ -133,11 +143,12 @@ MainWindow::MenusBeginning()
 void
 MainWindow::DispatchMessage(BMessage* message, BHandler* target)
 {
-	// F5 runs the script. Menu shortcuts always need the Command key, so it is handled here.
+	// F5 runs the script and F3 goes to the next match. Menu shortcuts always need the Command key, so they are handled here.
 	int32 key = 0;
-	if (message->what == B_KEY_DOWN && message->FindInt32("key", &key) == B_OK && key == B_F5_KEY
+	if (message->what == B_KEY_DOWN && message->FindInt32("key", &key) == B_OK && (key == B_F5_KEY || key == B_F3_KEY)
 		&& CurrentWorkspace() != nullptr) {
-		PostMessage(WorkspaceView::kMessageExecuteAll);
+		PostMessage(key == B_F5_KEY ? WorkspaceView::kMessageExecuteAll
+			: (modifiers() & B_SHIFT_KEY) != 0 ? WorkspaceView::kMessageFindPrevious : WorkspaceView::kMessageFindNext);
 		return;
 	}
 	BWindow::DispatchMessage(message, target);

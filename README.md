@@ -30,6 +30,16 @@ A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB,
 - A result can be kept while you run other statements.
 - An output log, and a history of everything that was run on the connection.
 
+**Looking at values**
+- Double-click a cell, press Enter on it or choose "Expand…" to see its whole value in a window: as text, formatted JSON or XML, a CSV table, or decoded (for example Base64). Binary values are shown as a picture when they are one, and as hexadecimal numbers.
+- When the cell can be edited, the text can be changed there. The Changes tab shows which lines differ. The new value waits for "Apply changes" like any other edit.
+- JSON and XML that is nested more than 200 levels deep is not formatted.
+
+**Finding**
+- Command+F finds text in the result when you are in it, otherwise in the editor, with match case, whole word and regular expressions. F3 and Shift+F3 (or Command+G and Command+Shift+G) go to the next and previous match.
+- The "Columns" box below a result (Command+Shift+F) shows only the columns whose names match, or marks them. Running the script again keeps the filter and the find bar.
+- Only the letters A to Z are compared without case, and a `.` in a regular expression stands for one byte, so it does not match a whole "é".
+
 **Editing results**
 - When a SELECT reads one table and includes its primary key, its rows can be edited: type into cells, add and delete rows, paste values or blocks from a spreadsheet, set cells to NULL, or enter the current UTC time. A line above the rows says why a result is read-only. Computed columns are in italics and binary columns cannot be typed into.
 - Nothing is saved until you press "Apply changes". The SQL is shown first and can still be changed. All statements run in one transaction, and each one must find exactly one row, otherwise nothing is saved.

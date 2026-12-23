@@ -11,6 +11,7 @@
 
 #include <algorithm>
 
+#include "app/editor/EditorStyle.h"
 #include "app/support/Colours.h"
 #include "core/sql/SqlCompletionContext.h"
 #include "core/sql/SqlKeywords.h"
@@ -21,22 +22,18 @@ namespace spyhop {
 
 namespace {
 
-// Number of the indicator that marks the running statement. The first eight belong to the lexers.
+using EditorStyle::SciColour;
+
+// Numbers of the indicators for the running statement and for text that was found. The first eight belong to the lexers.
 constexpr int kRunningIndicator = 8;
+constexpr int kFoundIndicator = 9;
+constexpr int kFoundCurrentIndicator = 10;
 
 // The list shows at most this many entries; more letters narrow it down
 constexpr size_t kMaxShownItems = 300;
 
 // Between the entries of the list. Names can hold any other character.
 constexpr char kItemSeparator = '\n';
-
-
-// Scintilla takes colours as 0xBBGGRR
-sptr_t
-SciColour(rgb_color colour)
-{
-	return colour.red | (colour.green << 8) | (colour.blue << 16);
-}
 
 
 // A word list for the lexer, which compares in lower case
@@ -173,43 +170,21 @@ SqlEditor::MessageReceived(BMessage* message)
 void
 SqlEditor::SetColours()
 {
-	// The system's document colours, copied to all styles
-	const rgb_color background = ui_color(B_DOCUMENT_BACKGROUND_COLOR);
-	const rgb_color text = ui_color(B_DOCUMENT_TEXT_COLOR);
-	font_family family;
-	be_fixed_font->GetFamilyAndStyle(&family, nullptr);
-	SendMessage(SCI_STYLESETFONT, STYLE_DEFAULT, reinterpret_cast<sptr_t>(family));
-	SendMessage(SCI_STYLESETSIZEFRACTIONAL, STYLE_DEFAULT, static_cast<sptr_t>(fFontSize * SC_FONT_SIZE_MULTIPLIER));
-	SendMessage(SCI_STYLESETFORE, STYLE_DEFAULT, SciColour(text));
-	SendMessage(SCI_STYLESETBACK, STYLE_DEFAULT, SciColour(background));
-	SendMessage(SCI_STYLECLEARALL);
+	EditorStyle::SetBase(*this, fFontSize);
 
-	// The parts of the language, brighter on a dark background
-	const bool isDark = Colours::IsDark();
+	// The parts of the language
 	const auto setColour = [this](std::initializer_list<int> styles, rgb_color colour) {
 		for (const int style : styles)
 			SendMessage(SCI_STYLESETFORE, style, SciColour(colour));
 	};
-	setColour({ SCE_MYSQL_MAJORKEYWORD, SCE_MYSQL_KEYWORD },
-		isDark ? make_color(110, 170, 255) : make_color(0, 80, 200));
-	setColour({ SCE_MYSQL_DATABASEOBJECT }, isDark ? make_color(80, 200, 190) : make_color(0, 120, 120));
-	setColour({ SCE_MYSQL_FUNCTION }, isDark ? make_color(220, 190, 110) : make_color(130, 80, 0));
-	setColour({ SCE_MYSQL_STRING, SCE_MYSQL_SQSTRING, SCE_MYSQL_DQSTRING },
-		isDark ? make_color(230, 150, 120) : make_color(170, 40, 20));
-	setColour({ SCE_MYSQL_NUMBER }, isDark ? make_color(200, 150, 240) : make_color(130, 0, 150));
-	setColour({ SCE_MYSQL_COMMENT, SCE_MYSQL_COMMENTLINE }, isDark ? make_color(120, 190, 110) : make_color(0, 115, 0));
-
-	// The margin with the line numbers
-	SendMessage(SCI_STYLESETFORE, STYLE_LINENUMBER, SciColour(Colours::Dimmed()));
-	SendMessage(SCI_STYLESETBACK, STYLE_LINENUMBER, SciColour(mix_color(background, text, 12)));
+	setColour({ SCE_MYSQL_MAJORKEYWORD, SCE_MYSQL_KEYWORD }, EditorStyle::Keyword());
+	setColour({ SCE_MYSQL_DATABASEOBJECT }, EditorStyle::Name());
+	setColour({ SCE_MYSQL_FUNCTION }, EditorStyle::Function());
+	setColour({ SCE_MYSQL_STRING, SCE_MYSQL_SQSTRING, SCE_MYSQL_DQSTRING }, EditorStyle::String());
+	setColour({ SCE_MYSQL_NUMBER }, EditorStyle::Number());
+	setColour({ SCE_MYSQL_COMMENT, SCE_MYSQL_COMMENTLINE }, EditorStyle::Comment());
 	SendMessage(SCI_SETMARGINWIDTHN, 0,
 		SendMessage(SCI_TEXTWIDTH, STYLE_LINENUMBER, reinterpret_cast<sptr_t>("_9999")));
-
-	// Caret, selection and the line the caret is in
-	SendMessage(SCI_SETCARETFORE, SciColour(text));
-	SendMessage(SCI_SETSELBACK, 1, SciColour(mix_color(background, ui_color(B_CONTROL_HIGHLIGHT_COLOR), 110)));
-	SendMessage(SCI_SETCARETLINEVISIBLE, 1);
-	SendMessage(SCI_SETCARETLINEBACK, SciColour(mix_color(background, text, 10)));
 
 	// The statement that is running
 	SendMessage(SCI_INDICSETSTYLE, kRunningIndicator, INDIC_FULLBOX);
@@ -217,6 +192,16 @@ SqlEditor::SetColours()
 	SendMessage(SCI_INDICSETFORE, kRunningIndicator, SciColour(ui_color(B_CONTROL_HIGHLIGHT_COLOR)));
 	SendMessage(SCI_INDICSETALPHA, kRunningIndicator, 60);
 	SendMessage(SCI_INDICSETOUTLINEALPHA, kRunningIndicator, 120);
+
+	// What the find bar found
+	for (const int indicator : { kFoundIndicator, kFoundCurrentIndicator }) {
+		SendMessage(SCI_INDICSETSTYLE, indicator, INDIC_FULLBOX);
+		SendMessage(SCI_INDICSETUNDER, indicator, 1);
+		SendMessage(SCI_INDICSETFORE, indicator,
+			SciColour(indicator == kFoundIndicator ? Colours::Found() : Colours::FoundCurrent()));
+		SendMessage(SCI_INDICSETALPHA, indicator, 255);
+		SendMessage(SCI_INDICSETOUTLINEALPHA, indicator, 255);
+	}
 }
 
 
@@ -260,11 +245,8 @@ SqlEditor::AllAttached()
 {
 	BScintillaView::AllAttached();
 
-	// Scintilla can only make its fonts when its inner view is in a window. When it needed them earlier, for example to
-	// place the caret, it takes them for made and crashes later. Setting the styles again and asking for the height of a
-	// line makes the fonts now.
 	SetColours();
-	SendMessage(SCI_TEXTHEIGHT, 0);
+	EditorStyle::MakeFonts(*this);
 }
 
 
@@ -384,6 +366,25 @@ SqlEditor::ClearHighlight()
 {
 	SendMessage(SCI_SETINDICATORCURRENT, kRunningIndicator);
 	SendMessage(SCI_INDICATORCLEARRANGE, 0, SendMessage(SCI_GETLENGTH));
+}
+
+
+void
+SqlEditor::ShowMatches(const std::vector<TextSearch::Match>& matches, const TextSearch::Match* current)
+{
+	for (const int indicator : { kFoundCurrentIndicator, kFoundIndicator }) {
+		SendMessage(SCI_SETINDICATORCURRENT, indicator);
+		SendMessage(SCI_INDICATORCLEARRANGE, 0, SendMessage(SCI_GETLENGTH));
+	}
+	for (const TextSearch::Match& match : matches)
+		SendMessage(SCI_INDICATORFILLRANGE, match.start, match.length);
+
+	// The selection is hard to see while the find bar has the focus, so the current one has its own colour
+	if (current != nullptr) {
+		SendMessage(SCI_SETINDICATORCURRENT, kFoundCurrentIndicator);
+		SendMessage(SCI_INDICATORFILLRANGE, current->start, current->length);
+		Select(current->start, current->start + current->length);
+	}
 }
 
 

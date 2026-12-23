@@ -266,6 +266,16 @@ WorkspaceView::HandleCommand(BMessage* message)
 		case kMessageRollback:
 			tab->Rollback();
 			return true;
+		case kMessageFind:
+			tab->Find();
+			return true;
+		case kMessageFindNext:
+		case kMessageFindPrevious:
+			tab->FindNext(message->what == kMessageFindNext);
+			return true;
+		case kMessageFilterColumns:
+			tab->FilterColumns();
+			return true;
 		case kMessageToggleComment:
 			tab->Editor()->ToggleComment();
 			return true;

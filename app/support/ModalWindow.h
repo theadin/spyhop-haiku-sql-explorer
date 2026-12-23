@@ -17,13 +17,17 @@ public:
 	bool QuitRequested() override;
 
 protected:
-	ModalWindow(const char* title, bool isResizable = false);
+	// A dialog is as small as its content allows, unless it can be resized and starts with a size
+	explicit ModalWindow(const char* title);
+	ModalWindow(const char* title, BSize initialSize);
 	~ModalWindow() override;
 
 	// Ends the dialog
 	void Close(bool accepted);
 
 private:
+	ModalWindow(const char* title, BSize initialSize, uint32 flags);
+
 	sem_id fDone;
 	bool fIsAccepted = false;
 };

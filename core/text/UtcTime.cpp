@@ -25,12 +25,21 @@ ReadDigits(std::string_view text, size_t start, size_t length)
 std::string
 ToText(TimePoint time)
 {
+	std::string text = ToDateTimeText(std::chrono::floor<std::chrono::seconds>(time));
+	text[10] = 'T';
+	return text + 'Z';
+}
+
+
+std::string
+ToDateTimeText(std::chrono::sys_seconds time)
+{
 	const auto day = std::chrono::floor<std::chrono::days>(time);
 	const std::chrono::year_month_day date(day);
-	const std::chrono::hh_mm_ss clock(std::chrono::floor<std::chrono::seconds>(time - day));
+	const std::chrono::hh_mm_ss clock(time - day);
 
 	char text[64];
-	std::snprintf(text, sizeof(text), "%04d-%02u-%02uT%02d:%02d:%02dZ", static_cast<int>(date.year()),
+	std::snprintf(text, sizeof(text), "%04d-%02u-%02u %02d:%02d:%02d", static_cast<int>(date.year()),
 		static_cast<unsigned>(date.month()), static_cast<unsigned>(date.day()), static_cast<int>(clock.hours().count()),
 		static_cast<int>(clock.minutes().count()), static_cast<int>(clock.seconds().count()));
 	return text;

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/completion/SqlCompletion.h"
+#include "core/text/TextSearch.h"
 
 namespace spyhop {
 
@@ -58,6 +59,9 @@ public:
 	// Marks the statement that is running
 	void Highlight(size_t start, size_t length);
 	void ClearHighlight();
+
+	// Marks what the find bar found, and selects the current one unless it is null
+	void ShowMatches(const std::vector<TextSearch::Match>& matches, const TextSearch::Match* current);
 
 	// ---- Autocomplete ----
 
