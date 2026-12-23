@@ -10,6 +10,7 @@
 
 #include "core/db/QueryExecutor.h"
 #include "core/db/QueryTable.h"
+#include "core/edit/EditStatement.h"
 #include "core/model/ConnectionProfile.h"
 
 // The driver's own types, so its header is only needed in the .cpp file
@@ -45,6 +46,10 @@ public:
 
 	// Reads the whole result into memory. Must not be called between Start and Finish.
 	QueryTable Query(const std::string& sql, const std::vector<std::string>& parameters = {}) override;
+
+	// Runs one statement that returns no rows and gives the number of affected rows. Every "?" in it stands for a parameter.
+	// Rows of a statement that does return some are thrown away.
+	int64_t Execute(const std::string& sql, const std::vector<SqlParameter>& parameters = {});
 
 	// The session's default schema; empty when there is none
 	std::optional<std::string> CurrentSchema();

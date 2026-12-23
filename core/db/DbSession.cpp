@@ -165,6 +165,69 @@ DbSession::Query(const std::string& sql, const std::vector<std::string>& paramet
 }
 
 
+int64_t
+DbSession::Execute(const std::string& sql, const std::vector<SqlParameter>& parameters)
+{
+	// Without parameters the text protocol is used: it knows every statement, SAVEPOINT too
+	if (parameters.empty()) {
+		MYSQL* mysql = fConnection.get();
+		if (mysql_real_query(mysql, sql.data(), sql.size()) != 0)
+			ThrowError(mysql);
+		int64_t rowCount = 0;
+		while (true) {
+			// A CALL can have several results
+			const Result result(mysql_store_result(mysql));
+			if (result == nullptr) {
+				if (mysql_field_count(mysql) > 0)
+					ThrowError(mysql);
+				rowCount += static_cast<int64_t>(mysql_affected_rows(mysql));
+			}
+			const int status = mysql_next_result(mysql);
+			if (status > 0)
+				ThrowError(mysql);
+			if (status < 0)
+				return rowCount;
+		}
+	}
+
+	const Statement statement(mysql_stmt_init(fConnection.get()));
+	if (statement == nullptr)
+		throw std::bad_alloc();
+	MYSQL_STMT* stmt = statement.get();
+	if (mysql_stmt_prepare(stmt, sql.data(), sql.size()) != 0)
+		ThrowError(stmt);
+	if (mysql_stmt_param_count(stmt) != parameters.size())
+		throw std::invalid_argument("the number of parameters does not match the statement");
+
+	std::vector<MYSQL_BIND> inputs(parameters.size());
+	std::vector<uint64_t> numbers(parameters.size());
+	for (size_t i = 0; i < parameters.size(); i++) {
+		const std::optional<std::string>& value = parameters[i].value;
+		MYSQL_BIND& input = inputs[i];
+		if (!value) {
+			input.buffer_type = MYSQL_TYPE_NULL;
+			continue;
+		}
+		if (parameters[i].kind == SqlParameter::Kind::Integer) {
+			// Two's complement: the same bytes for a negative number, which is marked as signed
+			const bool isNegative = value->starts_with('-');
+			numbers[i] = isNegative ? static_cast<uint64_t>(std::stoll(*value)) : std::stoull(*value);
+			input.buffer_type = MYSQL_TYPE_LONGLONG;
+			input.buffer = &numbers[i];
+			input.is_unsigned = !isNegative;
+			continue;
+		}
+		input.buffer_type = parameters[i].kind == SqlParameter::Kind::Decimal ? MYSQL_TYPE_NEWDECIMAL
+			: parameters[i].kind == SqlParameter::Kind::Binary ? MYSQL_TYPE_BLOB : MYSQL_TYPE_STRING;
+		input.buffer = const_cast<char*>(value->data());
+		input.buffer_length = value->size();
+	}
+	if (mysql_stmt_bind_param(stmt, inputs.data()) != 0 || mysql_stmt_execute(stmt) != 0)
+		ThrowError(stmt);
+	return static_cast<int64_t>(mysql_stmt_affected_rows(stmt));
+}
+
+
 std::optional<std::string>
 DbSession::CurrentSchema()
 {

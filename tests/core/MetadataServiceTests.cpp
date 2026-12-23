@@ -133,3 +133,23 @@ TEST_CASE("Metadata: the primary key columns")
 	CHECK(MetadataService(source).GetPrimaryKeyColumns("shop", "orders") == std::vector<std::string>{ "tenant", "id" });
 	CHECK(source.parameters == std::vector<std::string>{ "shop", "orders" });
 }
+
+
+TEST_CASE("Metadata: generated columns cannot be written, on both servers and on old ones")
+{
+	FakeSource source;
+	source.answer = QueryTable({ "COLUMN_NAME", "EXTRA", "GENERATION_EXPRESSION" });
+	source.answer.AddRow({ "id", "auto_increment", "" });
+	source.answer.AddRow({ "created", "DEFAULT_GENERATED on update CURRENT_TIMESTAMP", "" });
+	source.answer.AddRow({ "full_name", "VIRTUAL GENERATED", "concat(`a`,`b`)" });
+	source.answer.AddRow({ "total", "STORED GENERATED", "`a` + `b`" });
+	source.answer.AddRow({ "plain", "", std::nullopt });
+	CHECK(MetadataService(source).GetWritableColumns("s", "t") == std::vector<std::string>{ "id", "created", "plain" });
+
+	// MariaDB 10.1 and older
+	source.answer = QueryTable({ "COLUMN_NAME", "EXTRA" });
+	source.answer.AddRow({ "id", "" });
+	source.answer.AddRow({ "a", "VIRTUAL" });
+	source.answer.AddRow({ "b", "PERSISTENT" });
+	CHECK(MetadataService(source).GetWritableColumns("s", "t") == std::vector<std::string>{ "id" });
+}

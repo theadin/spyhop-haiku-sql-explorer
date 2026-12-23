@@ -42,10 +42,15 @@ add_library(spyhop_core STATIC
 	core/db/QueryRunMonitor.cpp
 	core/db/QueryTable.cpp
 	core/db/ServerVersion.cpp
+	core/edit/EditStatement.cpp
+	core/edit/EditableResult.cpp
+	core/edit/ResultEdits.cpp
+	core/edit/TransactionState.cpp
 	core/grid/GridCellText.cpp
 	core/grid/GridClipboard.cpp
 	core/grid/GridColumnSizer.cpp
 	core/grid/GridLayout.cpp
+	core/grid/GridPaste.cpp
 	core/grid/GridSelection.cpp
 	core/model/ConnectionProfile.cpp
 	core/model/NameFilter.cpp
@@ -55,6 +60,7 @@ add_library(spyhop_core STATIC
 	core/sql/JoinContextParser.cpp
 	core/sql/ObjectTemplates.cpp
 	core/sql/ScriptTableReferences.cpp
+	core/sql/SelectAnalyzer.cpp
 	core/sql/SqlCompletionContext.cpp
 	core/sql/SqlIdentifier.cpp
 	core/sql/SqlKeywords.cpp
@@ -65,6 +71,7 @@ add_library(spyhop_core STATIC
 	core/sql/SqlStatementSplitter.cpp
 	core/sql/SqlTableNameLocator.cpp
 	core/sql/SqlTokenizer.cpp
+	core/sql/TransactionStatement.cpp
 	core/store/ConnectionStore.cpp
 	core/store/JsonFile.cpp
 	core/store/QueryHistoryStore.cpp
@@ -88,6 +95,7 @@ enable_testing()
 add_executable(core_tests
 	tests/core/main.cpp
 	tests/core/ByteSizeTests.cpp
+	tests/core/EditTests.cpp
 	tests/core/GridCellTextTests.cpp
 	tests/core/GridLayoutTests.cpp
 	tests/core/GridSelectionTests.cpp
@@ -98,6 +106,7 @@ add_executable(core_tests
 	tests/core/QueryExecutorTests.cpp
 	tests/core/QueryRunTests.cpp
 	tests/core/SchemaCompletionCacheTests.cpp
+	tests/core/SelectAnalyzerTests.cpp
 	tests/core/ServerVersionTests.cpp
 	tests/core/SqlCompletionContextTests.cpp
 	tests/core/SqlCompletionTests.cpp
@@ -110,6 +119,7 @@ add_executable(core_tests
 	tests/core/StoreTests.cpp
 	tests/core/TableReferenceTests.cpp
 	tests/core/TextTests.cpp
+	tests/core/TransactionTests.cpp
 )
 target_link_libraries(core_tests PRIVATE spyhop_core spyhop_warnings)
 add_test(NAME core_tests COMMAND core_tests)
@@ -124,6 +134,7 @@ set(SPYHOP_MARIADB "$ENV{HOME}/spyhop-sdk/connector-c/install" CACHE PATH "Folde
 if(EXISTS ${SPYHOP_MARIADB}/develop/headers/mysql.h)
 	add_library(spyhop_db STATIC
 		core/db/DbSession.cpp
+		core/db/EditRunner.cpp
 		core/db/FieldDescription.cpp
 	)
 	target_include_directories(spyhop_db SYSTEM PRIVATE ${SPYHOP_MARIADB}/develop/headers)
@@ -133,6 +144,7 @@ if(EXISTS ${SPYHOP_MARIADB}/develop/headers/mysql.h)
 	add_executable(db_tests
 		tests/db/main.cpp
 		tests/db/DbSessionTests.cpp
+		tests/db/EditRunnerTests.cpp
 	)
 	target_compile_definitions(db_tests PRIVATE SPYHOP_PLUGIN_DIRECTORY="${SPYHOP_MARIADB}/lib/plugin")
 	target_link_libraries(db_tests PRIVATE spyhop_db spyhop_warnings)

@@ -141,6 +141,30 @@ MetadataService::GetPrimaryKeyColumns(const std::string& schema, const std::stri
 }
 
 
+std::vector<std::string>
+MetadataService::GetWritableColumns(const std::string& schema, const std::string& table)
+{
+	// All columns of the view are read, because old versions of MariaDB have no GENERATION_EXPRESSION
+	const QueryTable result = fSource.Query(
+		"SELECT * "
+		"FROM information_schema.COLUMNS "
+		"WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? "
+		"ORDER BY ORDINAL_POSITION",
+		{ schema, table });
+	std::vector<std::string> columns;
+	for (int row = 0; row < result.RowCount(); row++) {
+		// MySQL says DEFAULT_GENERATED for a column that only has an expression as its default
+		const std::string extra = result.Text(row, "EXTRA");
+		const bool isGenerated = !result.Text(row, "GENERATION_EXPRESSION").empty()
+			|| Ascii::ContainsIgnoreCase(extra, "VIRTUAL") || Ascii::ContainsIgnoreCase(extra, "STORED GENERATED")
+			|| Ascii::ContainsIgnoreCase(extra, "PERSISTENT");
+		if (!isGenerated)
+			columns.push_back(result.Text(row, "COLUMN_NAME"));
+	}
+	return columns;
+}
+
+
 std::vector<TableColumnName>
 MetadataService::GetAllColumnNames(const std::string& schema)
 {

@@ -34,6 +34,9 @@ public:
 	// The primary key columns in key order; none when the table has no primary key
 	std::vector<std::string> GetPrimaryKeyColumns(const std::string& schema, const std::string& table);
 
+	// The columns of a table that can be written: all but the generated ones
+	std::vector<std::string> GetWritableColumns(const std::string& schema, const std::string& table);
+
 	// The names of all columns of all tables
 	std::vector<TableColumnName> GetAllColumnNames(const std::string& schema) override;
 
