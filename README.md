@@ -51,7 +51,7 @@ ctest --test-dir build --output-on-failure
 
 The program is `build/Spyhop`.
 
-The database connection needs the files of the `mariadb` and `mariadb_devel` packages (MariaDB Connector/C), unpacked into `~/spyhop-sdk/mariadb` or the folder in `-DSPYHOP_MARIADB=...`. Without them that part is left out. Do not install the `mariadb` package for this: it also sets up a database server.
+The database connection needs MariaDB Connector/C, which `tools/build-connector.sh` builds from its source without installing anything (see [third_party/README.md](third_party/README.md)). Without it that part and the app are left out. Do not install Haiku's `mariadb` package for this: it also sets up a database server.
 
 `core/` and its tests use no Haiku headers, so they are meant to build on Linux with the same commands (not tried yet). The app is then left out.
 

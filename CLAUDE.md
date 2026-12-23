@@ -55,7 +55,7 @@ sh tools/test-servers.sh stop    # remove those servers again
 
 - The copy on the Haiku PC (`~/src/spyhop_haiku`) is updated on every run. Edit files here only. The build output is in `~/build/spyhop_haiku`.
 - `haiku_devel` has to be the same build as the installed Haiku. After a Haiku update, missing system headers (`time.h`) mean it has to be updated too.
-- Do not install the `mariadb` package there: it sets up a database server that starts at every boot. The client library is unpacked in `~/spyhop-sdk/mariadb`.
+- Do not install the `mariadb` package there: it sets up a database server that starts at every boot. The client library is built by `tools/build-connector.sh` (run it on the Haiku PC) into `~/spyhop-sdk/connector-c/install`, and the package ships that same file.
 - `LIBRARY_PATH` replaces Haiku's default library folders when it is not set yet, so include `%A/lib:/boot/system/lib`.
 - **Ask the user before** starting the app or a test program, starting database containers, downloading a file, or installing a package.
 

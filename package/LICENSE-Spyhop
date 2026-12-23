@@ -1,0 +1,9 @@
+Spyhop - SQL Explorer for Haiku
+Copyright 2026 Adin Aronson. All rights reserved.
+
+The package also contains code of others:
+
+- MariaDB Connector/C (lib/libmariadb.so.3), under the GNU Lesser General Public License, version 2.1. It is a file of its
+  own and can be replaced by another build. Unchanged source, version 3.4.8:
+  https://archive.mariadb.org/connector-c-3.4.8/mariadb-connector-c-3.4.8-src.tar.gz
+- JSON for Modern C++, under the MIT licence. Copyright 2013-2026 Niels Lohmann.

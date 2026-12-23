@@ -1,5 +1,5 @@
 // App resources. CMake fills in the version number and compiles this file with "rc".
-// There is no icon yet, so Haiku shows its standard app icon.
+// The icon is in Icon.rdef.
 
 // Keep this in step with AppInfo::kSignature in core/AppInfo.h
 resource app_signature "application/x-vnd.Spyhop-SQLExplorer";
@@ -11,7 +11,7 @@ resource app_version {
 	major = @PROJECT_VERSION_MAJOR@,
 	middle = @PROJECT_VERSION_MINOR@,
 	minor = @PROJECT_VERSION_PATCH@,
-	variety = B_APPV_DEVELOPMENT,
+	variety = B_APPV_BETA,
 	internal = 0,
 	short_info = "Spyhop - SQL Explorer",
 	long_info = "Spyhop - SQL Explorer, a desktop client for MySQL and MariaDB"

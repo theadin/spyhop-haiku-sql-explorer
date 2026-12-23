@@ -245,3 +245,10 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 - The pictures of the tests are drawn in memory (`tests/app/WindowPicture`), because the Haiku PC's screen saver covers the screen.
 - **Not tested:** saved passwords in the key store (Haiku may ask the user for permission), and everything that needs a real mouse or keyboard: typing, dragging, menus, file panels, Command+Space. Also not: MySQL 5.7, a trusted certificate, a connection that was idle for long.
 - The user allowed starting the app, temporary test servers and local commits without asking until all phases are done, and wants all phases one after another.
+
+### 2026-12-23: Phase 4, package 0.1
+- `tools/build-connector.sh` builds Connector/C 3.4.8 from its unchanged source on Haiku, with the login methods built in and without `mysql_clear_password`. The project now uses that library for development too.
+- `tools/package.sh` makes `dist/spyhop-0.1.0-1-x86_64.hpkg` (about 840 KB): program, driver, licences, Deskbar entry, icon. It needs Haiku R1/beta6, `scintilla` and `lexilla`.
+- The icon is made by `tools/make-icon.js` after the Spyhop artwork.
+- **Tested:** the app starts from the unpacked package and loads its own driver; all window and database tests pass on the five servers with that driver. **Not tested:** installing the package (that needs the user's OK).
+- **Open for the user:** the licence of Spyhop itself. The package says "All rights reserved", because the C# app names no licence.

@@ -1,0 +1,34 @@
+name			spyhop
+version			@VERSION@-@REVISION@
+architecture	x86_64
+summary			"SQL explorer for MySQL and MariaDB"
+description		"Spyhop - SQL Explorer is a native client for MySQL and MariaDB servers.
+
+It has a navigator for schemas, tables and other objects, an SQL editor with colours and suggestions, and a results grid that fills while the rows are still arriving. Passwords are kept in the Haiku key store.
+
+This package contains MariaDB Connector/C, the database driver, under the LGPL. It does not contain or start a database server."
+packager		"Adin Aronson"
+vendor			"Adin Aronson"
+licenses {
+	"Spyhop"
+	"GNU LGPL v2.1"
+	"MIT"
+}
+copyrights {
+	"2026 Adin Aronson"
+	"2012-2026 MariaDB Corporation AB, and others (MariaDB Connector/C)"
+	"2013-2026 Niels Lohmann (JSON for Modern C++)"
+}
+provides {
+	spyhop = @VERSION@
+	app:Spyhop = @VERSION@
+}
+requires {
+	haiku >= r1~beta6
+	lib:libscintilla >= 5.3.4
+	lib:liblexilla >= 5.4.6
+	lib:libssl >= 3
+	lib:libcrypto >= 3
+	lib:libz >= 1
+	lib:libstdc++
+}

@@ -117,9 +117,9 @@ add_test(NAME core_tests COMMAND core_tests)
 
 # ---- Database connection ----
 
-# The client files of the "mariadb" and "mariadb_devel" packages, unpacked into a folder of their own. They are not
-# installed, because that would also set up a database server.
-set(SPYHOP_MARIADB "$ENV{HOME}/spyhop-sdk/mariadb" CACHE PATH "Folder with the MariaDB Connector/C files")
+# MariaDB Connector/C, built from source by tools/build-connector.sh. The "mariadb" package has it too, but installing that
+# would also set up a database server.
+set(SPYHOP_MARIADB "$ENV{HOME}/spyhop-sdk/connector-c/install" CACHE PATH "Folder with the MariaDB Connector/C files")
 
 if(EXISTS ${SPYHOP_MARIADB}/develop/headers/mysql.h)
 	add_library(spyhop_db STATIC
@@ -134,7 +134,7 @@ if(EXISTS ${SPYHOP_MARIADB}/develop/headers/mysql.h)
 		tests/db/main.cpp
 		tests/db/DbSessionTests.cpp
 	)
-	target_compile_definitions(db_tests PRIVATE SPYHOP_PLUGIN_DIRECTORY="${SPYHOP_MARIADB}/lib/mysql/plugin")
+	target_compile_definitions(db_tests PRIVATE SPYHOP_PLUGIN_DIRECTORY="${SPYHOP_MARIADB}/lib/plugin")
 	target_link_libraries(db_tests PRIVATE spyhop_db spyhop_warnings)
 else()
 	message(STATUS "MariaDB Connector/C not found in ${SPYHOP_MARIADB}: building without the database connection")
@@ -177,7 +177,7 @@ if(HAIKU AND TARGET spyhop_db)
 	set(HAIKU_HEADERS /boot/system/develop/headers)
 	target_include_directories(spyhop_app SYSTEM PUBLIC ${HAIKU_HEADERS}/private/interface ${HAIKU_HEADERS}/private/shared
 		${HAIKU_HEADERS}/scintilla ${HAIKU_HEADERS}/lexilla)
-	target_compile_definitions(spyhop_app PRIVATE SPYHOP_PLUGIN_DIRECTORY="${SPYHOP_MARIADB}/lib/mysql/plugin")
+	target_compile_definitions(spyhop_app PRIVATE SPYHOP_PLUGIN_DIRECTORY="${SPYHOP_MARIADB}/lib/plugin")
 	target_link_libraries(spyhop_app PUBLIC spyhop_db spyhop_core PRIVATE spyhop_warnings
 		PUBLIC scintilla lexilla columnlistview shared tracker localestub be)
 
@@ -189,10 +189,17 @@ if(HAIKU AND TARGET spyhop_db)
 		tests/app/WindowPicture.cpp
 		tests/app/WorkspaceTests.cpp
 	)
-	target_compile_definitions(app_tests PRIVATE SPYHOP_PLUGIN_DIRECTORY="${SPYHOP_MARIADB}/lib/mysql/plugin")
+	target_compile_definitions(app_tests PRIVATE SPYHOP_PLUGIN_DIRECTORY="${SPYHOP_MARIADB}/lib/plugin")
 	target_link_libraries(app_tests PRIVATE spyhop_app spyhop_warnings translation)
 
 	add_executable(Spyhop app/main.cpp)
+	# No folder of the developer in the program: the package has the driver in "lib" next to it, where Haiku looks first.
+	# The same link in the build folder lets it start from there too.
+	set_target_properties(Spyhop PROPERTIES SKIP_BUILD_RPATH ON)
+	add_custom_command(TARGET Spyhop POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/lib
+		COMMAND ${CMAKE_COMMAND} -E create_symlink ${SPYHOP_MARIADB}/lib/libmariadb.so.3 ${CMAKE_CURRENT_BINARY_DIR}/lib/libmariadb.so.3
+		VERBATIM)
 	target_link_libraries(Spyhop PRIVATE spyhop_app spyhop_warnings)
 
 	# Fill the version number into the resource file, compile it, attach it to the program,
@@ -201,7 +208,8 @@ if(HAIKU AND TARGET spyhop_db)
 	add_custom_command(
 		OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/Spyhop.rsrc
 		COMMAND rc -o ${CMAKE_CURRENT_BINARY_DIR}/Spyhop.rsrc ${CMAKE_CURRENT_BINARY_DIR}/Spyhop.rdef
-		DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/Spyhop.rdef
+			${CMAKE_CURRENT_SOURCE_DIR}/app/Icon.rdef
+		DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/Spyhop.rdef app/Icon.rdef
 		COMMENT "Compiling the app resources"
 		VERBATIM)
 	target_sources(Spyhop PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/Spyhop.rsrc)
