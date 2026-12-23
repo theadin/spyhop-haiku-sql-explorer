@@ -1,5 +1,6 @@
 #include "core/db/MetadataService.h"
 
+#include "core/sql/SqlIdentifier.h"
 #include "core/text/Ascii.h"
 
 namespace spyhop {
@@ -124,6 +125,22 @@ MetadataService::GetColumns(const std::string& schema, const std::string& table)
 }
 
 
+std::vector<std::string>
+MetadataService::GetPrimaryKeyColumns(const std::string& schema, const std::string& table)
+{
+	const QueryTable result = fSource.Query(
+		"SELECT COLUMN_NAME "
+		"FROM information_schema.STATISTICS "
+		"WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND INDEX_NAME = 'PRIMARY' "
+		"ORDER BY SEQ_IN_INDEX",
+		{ schema, table });
+	std::vector<std::string> columns;
+	for (int row = 0; row < result.RowCount(); row++)
+		columns.push_back(result.Text(row, "COLUMN_NAME"));
+	return columns;
+}
+
+
 std::vector<TableColumnName>
 MetadataService::GetAllColumnNames(const std::string& schema)
 {
@@ -164,6 +181,30 @@ MetadataService::GetForeignKeyLinks(const std::string& schema)
 		links.back().referencedColumns.push_back(table.Text(row, "REFERENCED_COLUMN_NAME"));
 	}
 	return links;
+}
+
+
+std::optional<std::string>
+MetadataService::GetCreateStatement(ObjectKind kind, const std::string& schema, const std::string& name)
+{
+	// Every kind has the text in a column of another name. Names cannot be sent as parameters here.
+	struct Command {
+		const char* keyword;
+		const char* column;
+	};
+	static constexpr Command kCommands[] = {
+		{ "TABLE", "Create Table" }, { "VIEW", "Create View" }, { "PROCEDURE", "Create Procedure" },
+		{ "FUNCTION", "Create Function" }, { "TRIGGER", "SQL Original Statement" }, { "EVENT", "Create Event" }
+	};
+	const Command& command = kCommands[static_cast<int>(kind)];
+	const QueryTable table
+		= fSource.Query(std::string("SHOW CREATE ") + command.keyword + " " + SqlIdentifier::Qualified(schema, name));
+	if (table.RowCount() == 0)
+		return std::nullopt;
+
+	// SHOW CREATE TABLE also works for a view, and then answers like SHOW CREATE VIEW
+	const std::optional<std::string> text = table.Value(0, command.column);
+	return text || kind != ObjectKind::Table ? text : table.Value(0, "Create View");
 }
 
 

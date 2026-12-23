@@ -31,11 +31,26 @@ public:
 	// The columns of a table or view, in table order
 	std::vector<ColumnSummary> GetColumns(const std::string& schema, const std::string& table);
 
+	// The primary key columns in key order; none when the table has no primary key
+	std::vector<std::string> GetPrimaryKeyColumns(const std::string& schema, const std::string& table);
+
 	// The names of all columns of all tables
 	std::vector<TableColumnName> GetAllColumnNames(const std::string& schema) override;
 
 	// All foreign keys of the schema's tables. A key of several columns is one link.
 	std::vector<ForeignKeyLink> GetForeignKeyLinks(const std::string& schema) override;
+
+	enum class ObjectKind {
+		Table,
+		View,
+		Procedure,
+		Function,
+		Trigger,
+		Event
+	};
+
+	// The CREATE statement of an object. Empty when the server shows none, which it does for routines the user may not read.
+	std::optional<std::string> GetCreateStatement(ObjectKind kind, const std::string& schema, const std::string& name);
 
 	// About how many rows a table has. For InnoDB this can be far off. Empty for a view and for a table that does not exist.
 	std::optional<int64_t> GetTableRowEstimate(const std::string& schema, const std::string& table);

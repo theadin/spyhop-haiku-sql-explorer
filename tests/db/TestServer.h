@@ -14,6 +14,10 @@ struct TestServer {
 	// True when the server offers TLS. Its certificate must be self-signed, because a test checks that it is refused.
 	bool hasTls = false;
 
+	// True for MariaDB 11.4 and later with the certificate it makes itself. The driver trusts it, because the server proves
+	// with the user's password that the certificate is its own.
+	bool isTrustedByPassword = false;
+
 	static TestServer
 	FromEnvironment()
 	{
@@ -23,7 +27,8 @@ struct TestServer {
 		server.profile.userName = Value("SPYHOP_TEST_USER");
 		server.profile.defaultSchema = Value("SPYHOP_TEST_SCHEMA");
 		server.password = Value("SPYHOP_TEST_PASSWORD");
-		server.hasTls = Value("SPYHOP_TEST_TLS") == "yes";
+		server.isTrustedByPassword = Value("SPYHOP_TEST_TLS") == "password";
+		server.hasTls = Value("SPYHOP_TEST_TLS") == "yes" || server.isTrustedByPassword;
 		return server;
 	}
 

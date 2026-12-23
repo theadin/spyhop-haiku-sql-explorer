@@ -2,6 +2,8 @@
 
 #include <Application.h>
 
+#include <string>
+
 namespace spyhop {
 
 class MainWindow;
@@ -10,6 +12,10 @@ class MainWindow;
 class SpyhopApp : public BApplication {
 public:
 	SpyhopApp();
+
+	// Where the login plugins of the database driver are: next to the program when it was installed, otherwise the folder it
+	// was built with
+	static std::string PluginDirectory();
 
 	// Called by Haiku when the app has started
 	void ReadyToRun() override;

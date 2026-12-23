@@ -135,6 +135,12 @@ TEST_CASE("Connect: encryption is used as the profile asks")
 	// The certificate of the test server is self-signed, or there is none. The reason is checked too: with a clock that is
 	// behind, a new certificate is refused as "not yet valid", and that would hide whether an untrusted one is.
 	for (const SslMode mode : { SslMode::VerifyCA, SslMode::VerifyFull }) {
+		if (Server().isTrustedByPassword) {
+			// MariaDB 11.4 and later: the server proves with the password that the certificate is its own, so it is accepted
+			// although nobody signed it
+			CHECK_FALSE(DbSession(ProfileWith(mode), Server().password).Cipher().empty());
+			continue;
+		}
 		const DbError error = ConnectError(ProfileWith(mode), Server().password);
 		CHECK(error.Number() == 2026);
 		if (Server().hasTls) {
@@ -474,6 +480,25 @@ TEST_CASE("Metadata: everything the navigator shows")
 	const std::vector<TableColumnName> allColumns = metadata.GetAllColumnNames(schema);
 	CHECK(std::count_if(allColumns.begin(), allColumns.end(),
 		[](const TableColumnName& column) { return column.tableName == "spyhop items"; }) == 3);
+
+	// Primary keys, in the order of the key
+	CHECK(metadata.GetPrimaryKeyColumns(schema, "spyhop_orders") == std::vector<std::string>{ "id", "year" });
+	CHECK(metadata.GetPrimaryKeyColumns(schema, "spyhop_view").empty());
+
+	// The CREATE statement of every kind of object
+	using ObjectKind = MetadataService::ObjectKind;
+	const std::vector<std::pair<ObjectKind, std::string>> objects = { { ObjectKind::Table, "spyhop items" },
+		{ ObjectKind::View, "spyhop_view" }, { ObjectKind::Procedure, "spyhop_procedure" },
+		{ ObjectKind::Function, "spyhop_function" }, { ObjectKind::Trigger, "spyhop_trigger" },
+		{ ObjectKind::Event, "spyhop_event" } };
+	for (const auto& [kind, name] : objects) {
+		CAPTURE(name);
+		const std::optional<std::string> sql = metadata.GetCreateStatement(kind, schema, name);
+		REQUIRE(sql.has_value());
+		CHECK(sql->starts_with("CREATE"));
+		// MariaDB gives a trigger back as it was typed, without backticks
+		CHECK(sql->find(name) != std::string::npos);
+	}
 
 	// Foreign keys
 	const std::vector<ForeignKeyLink> links = metadata.GetForeignKeyLinks(schema);

@@ -242,3 +242,18 @@ TEST_CASE("Context: not right behind a FROM that expects a table")
 		CHECK_FALSE(IsRightAfterFrom(text));
 	}
 }
+
+
+TEST_CASE("Completion context: inside a comment")
+{
+	using spyhop::SqlCompletionContext::IsInsideComment;
+	CHECK(IsInsideComment("-- note", 7));
+	CHECK(IsInsideComment("# note\nSELECT 1", 3));
+	CHECK_FALSE(IsInsideComment("# note\nSELECT 1", 7));
+	CHECK(IsInsideComment("SELECT /* a", 11));
+	CHECK(IsInsideComment("SELECT /* a */ 1", 10));
+	CHECK_FALSE(IsInsideComment("SELECT /* a */ 1", 14));
+	CHECK_FALSE(IsInsideComment("SELECT '-- text' ", 12));
+	CHECK_FALSE(IsInsideComment("SELECT 1", 8));
+	CHECK_FALSE(IsInsideComment("", 0));
+}

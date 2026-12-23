@@ -1,0 +1,68 @@
+#include "app/support/Colours.h"
+
+#include "core/text/Ascii.h"
+
+namespace spyhop {
+
+namespace Colours {
+
+bool
+IsDark()
+{
+	return ui_color(B_DOCUMENT_BACKGROUND_COLOR).IsDark();
+}
+
+
+rgb_color
+Dimmed()
+{
+	return mix_color(ui_color(B_DOCUMENT_BACKGROUND_COLOR), ui_color(B_DOCUMENT_TEXT_COLOR), 135);
+}
+
+
+rgb_color
+GridLine()
+{
+	return mix_color(ui_color(B_DOCUMENT_BACKGROUND_COLOR), ui_color(B_DOCUMENT_TEXT_COLOR), 40);
+}
+
+
+rgb_color
+Error()
+{
+	return IsDark() ? make_color(255, 120, 110) : make_color(190, 20, 20);
+}
+
+} // namespace Colours
+
+
+std::string
+CutText(const std::string& text, size_t maxBytes)
+{
+	if (text.size() <= maxBytes)
+		return text;
+
+	// Bytes that start with the bits 10 continue a character
+	size_t end = maxBytes;
+	while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80)
+		end--;
+	return text.substr(0, end);
+}
+
+
+std::string
+OneLine(const std::string& text, size_t maxBytes)
+{
+	std::string line;
+	for (const char character : Ascii::Trim(text)) {
+		if (!Ascii::IsSpace(character))
+			line += character;
+		else if (!line.ends_with(' '))
+			line += ' ';
+		if (line.size() > maxBytes)
+			return CutText(line, maxBytes) + "…";
+	}
+	return line;
+}
+
+} // namespace spyhop

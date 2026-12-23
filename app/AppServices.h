@@ -1,0 +1,37 @@
+#pragma once
+
+#include <filesystem>
+
+#include "app/support/PasswordStore.h"
+#include "core/store/ConnectionStore.h"
+#include "core/store/QueryHistoryStore.h"
+#include "core/store/SchemaCacheStore.h"
+#include "core/store/SessionStore.h"
+#include "core/store/SettingsStore.h"
+
+namespace spyhop {
+
+// The files of the user and what is kept in them. There is one of these for the whole app.
+class AppServices {
+public:
+	static AppServices& Get();
+
+	// ~/config/settings/Spyhop, or the folder in SPYHOP_DATA_DIRECTORY, which the tests use so they never touch the user's
+	// own files
+	const std::filesystem::path dataDirectory;
+
+	// The connections and the settings are used on the main window's thread only; the other stores on any thread
+	ConnectionStore connections;
+	SettingsStore settingsStore;
+	AppSettings settings;
+
+	SessionStore sessions;
+	QueryHistoryStore history;
+	SchemaCacheStore schemaCache;
+	PasswordStore passwords;
+
+private:
+	AppServices();
+};
+
+} // namespace spyhop

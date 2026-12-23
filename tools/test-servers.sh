@@ -4,12 +4,12 @@
 #   sh tools/test-servers.sh start ADDRESS   ADDRESS is this PC's address as seen from the Haiku PC
 #   sh tools/test-servers.sh stop
 #
-# "start" makes three containers with random passwords and opens their ports to the local network, so stop them when the
+# "start" makes five containers with random passwords and opens their ports to the local network, so stop them when the
 # tests are done. It never touches other containers. The data lives in the containers and is gone when they are removed.
 set -e
 cd "$(dirname "$0")/.."
 
-containers="spyhop-test-mysql80 spyhop-test-mariadb1011 spyhop-test-mariadb1011-tls"
+containers="spyhop-test-mysql80 spyhop-test-mysql84 spyhop-test-mariadb114 spyhop-test-mariadb1011 spyhop-test-mariadb1011-tls"
 work=tests/containers.local.env
 
 # Git Bash would otherwise turn the paths inside the containers into Windows paths
@@ -41,7 +41,12 @@ start)
 		--log-bin-trust-function-creators=1
 	docker run -d --pull never --name spyhop-test-mariadb1011 --env-file "$work" -p 33181:3306 mariadb:10.11
 
-	# The third server makes a self-signed certificate inside the container and then starts as usual
+	# The newer versions. Both make a certificate of their own.
+	docker run -d --pull never --name spyhop-test-mysql84 --env-file "$work" -p 33183:3306 mysql:8.4 \
+		--log-bin-trust-function-creators=1
+	docker run -d --pull never --name spyhop-test-mariadb114 --env-file "$work" -p 33184:3306 mariadb:11.4
+
+	# The last server makes a self-signed certificate inside the container and then starts as usual
 	docker run -d --pull never --name spyhop-test-mariadb1011-tls --env-file "$work" -p 33182:3306 \
 		--entrypoint sh mariadb:10.11 -c '
 			mkdir -p /etc/spyhop-tls && cd /etc/spyhop-tls &&
@@ -52,7 +57,7 @@ start)
 	# The servers start twice: once to set themselves up, without a network port, and then for good
 	for container in $containers; do
 		client=mariadb-admin
-		[ "$container" = spyhop-test-mysql80 ] && client=mysqladmin
+		case "$container" in *mysql*) client=mysqladmin ;; esac
 		tries=0
 		until docker exec "$container" sh -c "MYSQL_PWD=\"\$MYSQL_PASSWORD\" $client -h 127.0.0.1 -u spyhop ping" \
 				> /dev/null 2>&1; do

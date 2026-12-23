@@ -45,10 +45,11 @@ tar --exclude=.git --exclude='./build*' --exclude=spikes/out --exclude='*.local.
 		done
 		rm -rf ~/src/spyhop_haiku.new'
 
-# Configure, build and test. Six jobs leave the PC usable while it builds.
+# Configure, build and test. Seven jobs leave the PC usable while it builds. After an error the other files are still
+# compiled, so one run shows every error.
 echo "Building..."
 ssh -o BatchMode=yes -o ConnectTimeout=10 "$HAIKU_SSH" '
 	set -e
 	cmake -S ~/src/spyhop_haiku -B ~/build/spyhop_haiku
-	cmake --build ~/build/spyhop_haiku --parallel 6
+	cmake --build ~/build/spyhop_haiku --parallel 7 -- -k
 	ctest --test-dir ~/build/spyhop_haiku --output-on-failure --parallel 6'

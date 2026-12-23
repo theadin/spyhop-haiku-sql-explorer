@@ -1,6 +1,9 @@
 #include "app/SpyhopApp.h"
 
 #include <Alert.h>
+#include <Entry.h>
+#include <FindDirectory.h>
+#include <Path.h>
 #include <String.h>
 
 #include "app/MainWindow.h"
@@ -13,6 +16,20 @@ SpyhopApp::SpyhopApp()
 	BApplication(AppInfo::kSignature),
 	fMainWindow(nullptr)
 {
+}
+
+
+std::string
+SpyhopApp::PluginDirectory()
+{
+	// This is asked before the app object exists, so the path comes from the program file and not from be_roster
+	char program[B_PATH_NAME_LENGTH];
+	if (find_path(B_APP_IMAGE_SYMBOL, B_FIND_PATH_IMAGE_PATH, nullptr, program, sizeof(program)) != B_OK)
+		return SPYHOP_PLUGIN_DIRECTORY;
+	BPath path(program);
+	path.GetParent(&path);
+	path.Append("lib/plugin");
+	return BEntry(path.Path()).Exists() ? path.Path() : SPYHOP_PLUGIN_DIRECTORY;
 }
 
 

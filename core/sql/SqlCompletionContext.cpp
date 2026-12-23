@@ -136,4 +136,30 @@ IsRightAfterFrom(std::string_view textBeforeCaret)
 	return true;
 }
 
+
+bool
+IsInsideComment(std::string_view script, size_t offset)
+{
+	// Go from one comment or quoted text to the next, until the offset is reached
+	size_t position = 0;
+	while (position < offset) {
+		const char character = script[position];
+		if (SqlStatementSplitter::IsLineCommentStart(script, position)) {
+			// The end of the line still belongs to the comment
+			position = SqlStatementSplitter::SkipToLineEnd(script, position);
+			if (offset <= position)
+				return true;
+		} else if (script.substr(position, 2) == "/*") {
+			position = SqlStatementSplitter::SkipBlockComment(script, position);
+			if (offset < position || (offset == position && !script.substr(0, position).ends_with("*/")))
+				return true;
+		} else if (character == '\'' || character == '"' || character == '`') {
+			position = SqlStatementSplitter::SkipQuoted(script, position, character);
+		} else {
+			position++;
+		}
+	}
+	return false;
+}
+
 } // namespace spyhop::SqlCompletionContext

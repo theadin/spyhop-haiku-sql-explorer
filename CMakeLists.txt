@@ -6,6 +6,7 @@
 #   spyhop_db    the database connection (needs MariaDB Connector/C)
 #   db_tests     tests of spyhop_db against a real server (run them with tools/db-tests.sh)
 #   Spyhop       the app itself (Haiku only)
+#   app_tests    tests of the app's windows against a real server (run them with tools/app-tests.sh)
 
 cmake_minimum_required(VERSION 3.20)
 project(Spyhop VERSION 0.1.0 LANGUAGES CXX)
@@ -23,6 +24,9 @@ endif()
 # Warnings for our own code. Third-party headers are included as SYSTEM, so they stay quiet.
 add_library(spyhop_warnings INTERFACE)
 target_compile_options(spyhop_warnings INTERFACE -Wall -Wextra)
+
+# Haiku finds the callers in a crash report by the frame pointers, as its own libraries have them
+add_compile_options(-fno-omit-frame-pointer)
 
 
 # ---- Portable core ----
@@ -46,7 +50,10 @@ add_library(spyhop_core STATIC
 	core/model/ConnectionProfile.cpp
 	core/model/NameFilter.cpp
 	core/model/ResultSet.cpp
+	core/navigator/NavigatorTree.cpp
+	core/sql/DataChangeStatement.cpp
 	core/sql/JoinContextParser.cpp
+	core/sql/ObjectTemplates.cpp
 	core/sql/ScriptTableReferences.cpp
 	core/sql/SqlCompletionContext.cpp
 	core/sql/SqlIdentifier.cpp
@@ -54,6 +61,7 @@ add_library(spyhop_core STATIC
 	core/sql/SqlLimit.cpp
 	core/sql/SqlLineCommenter.cpp
 	core/sql/SqlLiteral.cpp
+	core/sql/SqlStatementCheck.cpp
 	core/sql/SqlStatementSplitter.cpp
 	core/sql/SqlTableNameLocator.cpp
 	core/sql/SqlTokenizer.cpp
@@ -63,6 +71,7 @@ add_library(spyhop_core STATIC
 	core/store/SchemaCacheStore.cpp
 	core/store/SessionStore.cpp
 	core/store/SettingsStore.cpp
+	core/store/TextFile.cpp
 	core/text/ByteSize.cpp
 	core/text/NumberText.cpp
 	core/text/UtcTime.cpp
@@ -85,6 +94,7 @@ add_executable(core_tests
 	tests/core/JoinSuggesterTests.cpp
 	tests/core/MetadataServiceTests.cpp
 	tests/core/NameFilterTests.cpp
+	tests/core/NavigatorTreeTests.cpp
 	tests/core/QueryExecutorTests.cpp
 	tests/core/QueryRunTests.cpp
 	tests/core/SchemaCompletionCacheTests.cpp
@@ -96,6 +106,7 @@ add_executable(core_tests
 	tests/core/SqlLiteralTests.cpp
 	tests/core/SqlStatementSplitterTests.cpp
 	tests/core/SqlTableNameLocatorTests.cpp
+	tests/core/StatementCheckTests.cpp
 	tests/core/StoreTests.cpp
 	tests/core/TableReferenceTests.cpp
 	tests/core/TextTests.cpp
@@ -132,13 +143,57 @@ endif()
 
 # ---- The app (Haiku only) ----
 
-if(HAIKU)
-	add_executable(Spyhop
-		app/main.cpp
+if(HAIKU AND TARGET spyhop_db)
+	# Everything but main(), so the tests can use the real windows
+	add_library(spyhop_app STATIC
+		app/AppServices.cpp
 		app/MainWindow.cpp
 		app/SpyhopApp.cpp
+		app/connection/ConnectionWindow.cpp
+		app/connection/ServerConnection.cpp
+		app/editor/SqlEditor.cpp
+		app/grid/ResultGrid.cpp
+		app/home/HomeView.cpp
+		app/support/ClipboardText.cpp
+		app/support/Colours.cpp
+		app/support/ContextMenuFilter.cpp
+		app/support/ModalWindow.cpp
+		app/support/PasswordStore.cpp
+		app/support/Question.cpp
+		app/support/TabPanel.cpp
+		app/support/TaskQueue.cpp
+		app/support/TextPrompt.cpp
+		app/support/Worker.cpp
+		app/workspace/LogViews.cpp
+		app/workspace/NavigatorView.cpp
+		app/workspace/ResultView.cpp
+		app/workspace/SqlTabView.cpp
+		app/workspace/SqlTextWindow.cpp
+		app/workspace/TabSession.cpp
+		app/workspace/WorkspaceView.cpp
 	)
-	target_link_libraries(Spyhop PRIVATE spyhop_core spyhop_warnings be)
+
+	# The column lists are private Haiku classes that come as a static library
+	set(HAIKU_HEADERS /boot/system/develop/headers)
+	target_include_directories(spyhop_app SYSTEM PUBLIC ${HAIKU_HEADERS}/private/interface ${HAIKU_HEADERS}/private/shared
+		${HAIKU_HEADERS}/scintilla ${HAIKU_HEADERS}/lexilla)
+	target_compile_definitions(spyhop_app PRIVATE SPYHOP_PLUGIN_DIRECTORY="${SPYHOP_MARIADB}/lib/mysql/plugin")
+	target_link_libraries(spyhop_app PUBLIC spyhop_db spyhop_core PRIVATE spyhop_warnings
+		PUBLIC scintilla lexilla columnlistview shared tracker localestub be)
+
+	# Not part of ctest: they open windows and need a server
+	add_executable(app_tests
+		tests/app/CrashReport.cpp
+		tests/app/HomeTests.cpp
+		tests/app/TestApp.cpp
+		tests/app/WindowPicture.cpp
+		tests/app/WorkspaceTests.cpp
+	)
+	target_compile_definitions(app_tests PRIVATE SPYHOP_PLUGIN_DIRECTORY="${SPYHOP_MARIADB}/lib/mysql/plugin")
+	target_link_libraries(app_tests PRIVATE spyhop_app spyhop_warnings translation)
+
+	add_executable(Spyhop app/main.cpp)
+	target_link_libraries(Spyhop PRIVATE spyhop_app spyhop_warnings)
 
 	# Fill the version number into the resource file, compile it, attach it to the program,
 	# and let Haiku register the file type and signature

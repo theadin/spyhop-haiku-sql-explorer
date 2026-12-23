@@ -24,4 +24,7 @@ bool IsRightAfterConditionKeyword(std::string_view textBeforeCaret);
 // EXTRACT(unit FROM date), TRIM(... FROM text) or SUBSTRING(text FROM position).
 bool IsRightAfterFrom(std::string_view textBeforeCaret);
 
+// True when the offset is inside a comment, where nothing is suggested
+bool IsInsideComment(std::string_view script, size_t offset);
+
 } // namespace spyhop::SqlCompletionContext

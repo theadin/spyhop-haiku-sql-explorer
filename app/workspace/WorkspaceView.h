@@ -1,0 +1,122 @@
+#pragma once
+
+#include <FilePanel.h>
+#include <GroupView.h>
+#include <MessageRunner.h>
+
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "core/navigator/NavigatorTree.h"
+#include "core/store/SessionStore.h"
+
+class BSplitView;
+
+namespace spyhop {
+
+class HistoryView;
+class NavigatorView;
+class OutputView;
+class ServerConnection;
+class SqlTabView;
+class TabPanel;
+class TaskQueue;
+
+// Everything of one open connection: the navigator, the SQL tabs, and the output and history below them
+class WorkspaceView : public BGroupView {
+public:
+	// The commands of the main menu
+	enum : uint32 {
+		kMessageNewSqlTab = 'wnew',
+		kMessageOpenFile = 'wopn',
+		kMessageSaveFile = 'wsav',
+		kMessageSaveFileAs = 'wsva',
+		kMessageCloseSqlTab = 'wcls',
+		kMessageExecuteAll = 'wall',
+		kMessageExecuteCurrent = 'wcur',
+		kMessageStop = 'wstp',
+		kMessageExplain = 'wexp',
+		kMessageToggleComment = 'wcmt',
+		kMessageDuplicateLine = 'wdup',
+		kMessageSuggest = 'wsug'
+	};
+
+	explicit WorkspaceView(const std::shared_ptr<ServerConnection>& connection);
+
+	ServerConnection& Connection() const { return *fConnection; }
+
+	// Called once, when the view is in the window: brings back the SQL tabs and reads the schemas
+	void Opened();
+
+	// The tab of this connection is shown
+	void Activated();
+
+	// Called before the view goes away: saves the session
+	void Closing();
+
+	// True when the message was a command for this workspace
+	bool HandleCommand(BMessage* message);
+	void MenusBeginning();
+
+	// ---- SQL tabs ----
+
+	SqlTabView* CurrentTab() const;
+	TabPanel* Tabs() const { return fTabs; }
+
+	// An empty tab. Without a schema it starts in the one of the active tab.
+	SqlTabView* AddTab(const std::string& sql = "", const std::optional<std::string>& schema = std::nullopt);
+	void CloseTab(int index);
+	void OpenFiles(const std::vector<entry_ref>& files);
+
+	NavigatorView* Navigator() const { return fNavigator; }
+	OutputView* Output() const { return fOutput; }
+	HistoryView* History() const { return fHistory; }
+
+	// ---- Commands of the navigator's menu ----
+
+	void SetDefaultSchema(const std::string& schema);
+	void ShowRows(const std::string& schema, const std::string& table);
+	void ShowDefinition(const NavigatorNode& node);
+	void CreateSchema();
+	void DropObject(const NavigatorNode& node);
+	void TruncateTable(const NavigatorNode& node);
+	void RefreshNavigator();
+
+	void AttachedToWindow() override;
+	void MessageReceived(BMessage* message) override;
+
+private:
+	SqlTabView* AddTabWithState(const SqlTabState& state);
+	void SaveSession();
+	void MarkSessionChanged();
+	void UpdateTabTitle(SqlTabView* tab);
+	void TabSelected();
+	void ShowNavigatorMenu(const NavigatorNode* node, BPoint screenWhere);
+
+	// Shows statements that change something, runs them when the user agrees, and then calls the function
+	void ReviewAndRun(const std::string& title, const std::string& explanation, const std::string& sql,
+		const std::string& action, std::function<void()> done);
+
+	const std::shared_ptr<ServerConnection> fConnection;
+	std::shared_ptr<TaskQueue> fTasks;
+	int fLastTabNumber = 0;
+
+	// When the session last changed; 0 when it is saved
+	bigtime_t fSessionChangeTime = 0;
+	bool fIsRestoring = false;
+	std::unique_ptr<BMessageRunner> fSaveTimer;
+	std::unique_ptr<BFilePanel> fOpenPanel;
+
+	NavigatorView* fNavigator = nullptr;
+	TabPanel* fTabs;
+	TabPanel* fBottomTabs;
+	OutputView* fOutput;
+	HistoryView* fHistory;
+	BSplitView* fMainSplit;
+	BSplitView* fRightSplit;
+};
+
+} // namespace spyhop

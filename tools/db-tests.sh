@@ -1,5 +1,8 @@
 #!/bin/sh
-# Runs the database tests on the Haiku PC against every server in tests/servers.local.env, all at the same time.
+# Runs the database tests on the Haiku PC against the servers in tests/servers.local.env, all at the same time.
+#
+#   sh tools/db-tests.sh ["SERVER ..."]     without servers, all of them are used
+#
 # Run tools/sync-build.sh first. The exit code is 0 only when every server passed.
 set -e
 
@@ -12,6 +15,15 @@ for file in tools/haiku.local.env tests/servers.local.env; do
 	fi
 	. "./$file"
 done
+
+# Keep only the wanted servers
+if [ -n "$1" ]; then
+	all=$TEST_SERVERS
+	TEST_SERVERS=
+	for server in $all; do
+		case " $1 " in *" ${server%%:*} "*) TEST_SERVERS="$TEST_SERVERS $server" ;; esac
+	done
+fi
 
 # The commands travel through the SSH connection's input, so the password is in no command line and in no file there
 ssh -o BatchMode=yes -o ConnectTimeout=10 "$HAIKU_SSH" 'sh -s' <<REMOTE

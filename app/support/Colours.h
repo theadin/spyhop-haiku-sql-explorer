@@ -1,0 +1,32 @@
+#pragma once
+
+#include <InterfaceDefs.h>
+
+#include <string>
+
+// Colours that follow the user's Haiku appearance settings, light or dark
+namespace spyhop::Colours {
+
+// True when text is drawn on a dark background, so brighter colours are needed for coloured text
+bool IsDark();
+
+// Text of less importance on the document background: a column's type, NULL
+rgb_color Dimmed();
+
+// Lines between cells
+rgb_color GridLine();
+
+rgb_color Error();
+
+} // namespace spyhop::Colours
+
+
+namespace spyhop {
+
+// Cuts text to at most this many bytes, without cutting a UTF-8 character in two
+std::string CutText(const std::string& text, size_t maxBytes);
+
+// The text on one line, with every run of blanks and line breaks as one blank, and shortened with "…"
+std::string OneLine(const std::string& text, size_t maxBytes);
+
+} // namespace spyhop

@@ -102,3 +102,34 @@ TEST_CASE("Metadata: columns, and a row count that is not known")
 	source.answer = QueryTable({ "TABLE_ROWS" });
 	CHECK_FALSE(MetadataService(source).GetTableRowEstimate("shop", "missing").has_value());
 }
+
+
+TEST_CASE("Metadata: the CREATE statement of an object")
+{
+	using Kind = MetadataService::ObjectKind;
+	FakeSource source;
+	source.answer = QueryTable({ "Table", "Create Table" });
+	source.answer.AddRow({ "orders", "CREATE TABLE `orders` ()" });
+	CHECK(MetadataService(source).GetCreateStatement(Kind::Table, "a`b", "orders") == "CREATE TABLE `orders` ()");
+	CHECK(source.sql == "SHOW CREATE TABLE `a``b`.`orders`");
+
+	// The definition is NULL when the user may not read the routine
+	source.answer = QueryTable({ "Procedure", "sql_mode", "Create Procedure" });
+	source.answer.AddRow({ "p", "", std::nullopt });
+	CHECK_FALSE(MetadataService(source).GetCreateStatement(Kind::Procedure, "shop", "p"));
+	CHECK(source.sql == "SHOW CREATE PROCEDURE `shop`.`p`");
+
+	source.answer = QueryTable({ "Trigger", "SQL Original Statement" });
+	CHECK_FALSE(MetadataService(source).GetCreateStatement(Kind::Trigger, "shop", "t"));
+}
+
+
+TEST_CASE("Metadata: the primary key columns")
+{
+	FakeSource source;
+	source.answer = QueryTable({ "COLUMN_NAME" });
+	source.answer.AddRow({ "tenant" });
+	source.answer.AddRow({ "id" });
+	CHECK(MetadataService(source).GetPrimaryKeyColumns("shop", "orders") == std::vector<std::string>{ "tenant", "id" });
+	CHECK(source.parameters == std::vector<std::string>{ "shop", "orders" });
+}
