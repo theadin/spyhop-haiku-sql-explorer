@@ -102,6 +102,14 @@ MainWindow::CreateMenuBar()
 	queryMenu->AddItem(new BMenuItem("Duplicate line or selection", new BMessage(WorkspaceView::kMessageDuplicateLine), 'D'));
 	menuBar->AddItem(queryMenu);
 
+	// Server menu
+	BMenu* serverMenu = new BMenu("Server");
+	serverMenu->AddItem(new BMenuItem("Server status", new BMessage(WorkspaceView::kMessageServerStatus)));
+	serverMenu->AddItem(new BMenuItem("Client connections", new BMessage(WorkspaceView::kMessageProcesses)));
+	serverMenu->AddItem(new BMenuItem("Users and privileges", new BMessage(WorkspaceView::kMessageUsers)));
+	serverMenu->AddItem(new BMenuItem("System variables", new BMessage(WorkspaceView::kMessageVariables)));
+	menuBar->AddItem(serverMenu);
+
 	// Help menu
 	BMenu* helpMenu = new BMenu("Help");
 	BMenuItem* aboutItem = new BMenuItem("About Spyhop", new BMessage(B_ABOUT_REQUESTED));
@@ -120,14 +128,16 @@ MainWindow::MenusBeginning()
 	if (WorkspaceView* workspace = CurrentWorkspace())
 		workspace->MenusBeginning();
 
-	// The commands for SQL tabs need an open connection
+	// These commands need an open connection
 	const bool hasWorkspace = CurrentWorkspace() != nullptr;
 	for (const uint32 what : { WorkspaceView::kMessageNewSqlTab, WorkspaceView::kMessageOpenFile,
 			WorkspaceView::kMessageSaveFile, WorkspaceView::kMessageSaveFileAs, WorkspaceView::kMessageCloseSqlTab,
 			WorkspaceView::kMessageExecuteAll, WorkspaceView::kMessageExecuteCurrent, WorkspaceView::kMessageStop,
 			WorkspaceView::kMessageExplain, WorkspaceView::kMessageTips, WorkspaceView::kMessageToggleComment, WorkspaceView::kMessageDuplicateLine,
 			WorkspaceView::kMessageSuggest, WorkspaceView::kMessageFind, WorkspaceView::kMessageFindNext,
-			WorkspaceView::kMessageFindPrevious, WorkspaceView::kMessageFilterColumns }) {
+			WorkspaceView::kMessageFindPrevious, WorkspaceView::kMessageFilterColumns,
+			WorkspaceView::kMessageServerStatus, WorkspaceView::kMessageProcesses, WorkspaceView::kMessageUsers,
+			WorkspaceView::kMessageVariables }) {
 		if (BMenuItem* item = KeyMenuBar()->FindItem(what))
 			item->SetEnabled(hasWorkspace);
 	}

@@ -64,6 +64,14 @@ Server()
 }
 
 
+const TestServer&
+AdminServer()
+{
+	static const TestServer server = TestServer::AdminFromEnvironment();
+	return server;
+}
+
+
 bool
 WaitUntil(BWindow* window, const std::function<bool()>& condition, double seconds)
 {
@@ -101,7 +109,7 @@ FindWindow(const std::string& title)
 }
 
 
-OpenWorkspace::OpenWorkspace(const std::string& connectionId)
+OpenWorkspace::OpenWorkspace(const std::string& connectionId, const TestServer& server)
 {
 	// The answers come from the test. These functions are called on the window's thread.
 	Question::SetResponder([this](const std::string& title, const std::string& text, const std::vector<std::string>&) {
@@ -121,12 +129,12 @@ OpenWorkspace::OpenWorkspace(const std::string& connectionId)
 		return reviewAnswer;
 	});
 
-	ConnectionProfile profile = Server().profile;
+	ConnectionProfile profile = server.profile;
 	profile.id = connectionId;
 	profile.name = "Test server";
 	window = new MainWindow();
 	window->Show();
-	Do([&] { window->Connect(profile, Server().password, false); });
+	Do([&] { window->Connect(profile, server.password, false); });
 	REQUIRE(WaitUntil([&] { return window->CurrentWorkspace() != nullptr; }));
 	Do([&] { workspace = window->CurrentWorkspace(); });
 }

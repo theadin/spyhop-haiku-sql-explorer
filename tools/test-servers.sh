@@ -32,7 +32,8 @@ start)
 	rootPassword=$(openssl rand -hex 16)
 	printf '%s\n' "MYSQL_ROOT_PASSWORD=$rootPassword" "MYSQL_DATABASE=spyhop_test" "MYSQL_USER=spyhop" \
 		"MYSQL_PASSWORD=$password" > "$work"
-	sed "s/^TEST_HOST=.*/TEST_HOST=$2/; s/^TEST_PASSWORD=.*/TEST_PASSWORD=$password/" tests/servers.env.example \
+	sed "s/^TEST_HOST=.*/TEST_HOST=$2/; s/^TEST_PASSWORD=.*/TEST_PASSWORD=$password/;
+		s/^TEST_ADMIN_PASSWORD=.*/TEST_ADMIN_PASSWORD=$rootPassword/" tests/servers.env.example \
 		> tests/servers.local.env
 
 	# MySQL makes its own certificate. MariaDB 10.11 has none, which is what one of the tests needs. --pull never: only

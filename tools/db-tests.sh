@@ -29,10 +29,11 @@ fi
 ssh -o BatchMode=yes -o ConnectTimeout=10 "$HAIKU_SSH" 'sh -s' <<REMOTE
 export SPYHOP_TEST_HOST='$TEST_HOST' SPYHOP_TEST_USER='$TEST_USER'
 export SPYHOP_TEST_PASSWORD='$TEST_PASSWORD' SPYHOP_TEST_SCHEMA='$TEST_SCHEMA'
+export SPYHOP_TEST_ADMIN_USER='$TEST_ADMIN_USER' SPYHOP_TEST_ADMIN_PASSWORD='$TEST_ADMIN_PASSWORD'
 logs=\$(mktemp -d)
 
-# Three runs for each server, all at the same time: the slow tests that stop statements, which create nothing in the
-# schema, and everything else. A run that hangs is ended after a minute and a half.
+# Four runs for each server, all at the same time: the slow tests, which do not get in each other's way, and everything
+# else. A run that hangs is ended after a minute and a half.
 start() {
 	log="\$logs/\$name.\$1"
 	shift
@@ -46,9 +47,10 @@ for server in $TEST_SERVERS; do
 	name=\${server%%:*}
 	portAndTls=\${server#*:}
 	export SPYHOP_TEST_PORT=\${portAndTls%:*} SPYHOP_TEST_TLS=\${portAndTls#*:}
-	start 1 -tce='Stop:*,Execute: the row limit*'
+	start 1 -tce='Stop:*,Execute: the row limit*,Admin: every privilege*'
 	start 2 -tc='Stop:*'
 	start 3 -tc='Execute: the row limit*'
+	start 4 -tc='Admin: every privilege*'
 done
 wait
 
@@ -56,9 +58,9 @@ wait
 failed=0
 for server in $TEST_SERVERS; do
 	name=\${server%%:*}
-	for run in 1 2 3; do
+	for run in 1 2 3 4; do
 		code=\$(cat "\$logs/\$name.\$run.code")
-		echo "===== \$name, part \$run of 3 (exit code \$code)"
+		echo "===== \$name, part \$run of 4 (exit code \$code)"
 		cat "\$logs/\$name.\$run.log"
 		[ "\$code" = 0 ] || failed=1
 	done

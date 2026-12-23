@@ -28,7 +28,9 @@ public:
 			Text,
 			Check,
 			// Only what the menu offers
-			Choice
+			Choice,
+			// Cannot be changed
+			Label
 		};
 
 		std::string title;

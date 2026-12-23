@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "core/admin/StatusHistory.h"
 #include "core/store/JsonFile.h"
 
 namespace spyhop {
@@ -31,6 +32,7 @@ SettingsStore::Load() const
 	AppSettings settings;
 	settings.rowLimit = std::max(0, ValueOr(content, "RowLimit", settings.rowLimit));
 	settings.editorFontSize = std::clamp(ValueOr(content, "EditorFontSize", settings.editorFontSize), kMinFontSize, kMaxFontSize);
+	settings.refreshSeconds = RefreshInterval::Clamp(ValueOr(content, "RefreshSeconds", settings.refreshSeconds));
 	settings.acceptedDisclaimerVersion = ValueOr(content, "AcceptedDisclaimerVersion", settings.acceptedDisclaimerVersion);
 	return settings;
 }
@@ -44,6 +46,7 @@ SettingsStore::Save(const AppSettings& settings) const
 		content = json::object();
 	content["RowLimit"] = settings.rowLimit;
 	content["EditorFontSize"] = settings.editorFontSize;
+	content["RefreshSeconds"] = settings.refreshSeconds;
 	content["AcceptedDisclaimerVersion"] = settings.acceptedDisclaimerVersion;
 	return JsonFile::Write(fPath, content, true);
 }

@@ -27,6 +27,9 @@ rgb_color Deleted();
 rgb_color Found();
 rgb_color FoundCurrent();
 
+// The line of a chart. Both shades were checked for contrast on a white and on a near-black background.
+rgb_color Chart();
+
 } // namespace spyhop::Colours
 
 

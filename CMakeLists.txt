@@ -32,6 +32,10 @@ add_compile_options(-fno-omit-frame-pointer)
 # ---- Portable core ----
 
 add_library(spyhop_core STATIC
+	core/admin/AdminSql.cpp
+	core/admin/Privileges.cpp
+	core/admin/ServerAdmin.cpp
+	core/admin/StatusHistory.cpp
 	core/completion/JoinSuggesters.cpp
 	core/completion/SchemaCompletionCache.cpp
 	core/completion/SqlCompletion.cpp
@@ -115,6 +119,7 @@ target_link_libraries(spyhop_core PRIVATE spyhop_warnings)
 enable_testing()
 add_executable(core_tests
 	tests/core/main.cpp
+	tests/core/AdminTests.cpp
 	tests/core/ByteSizeTests.cpp
 	tests/core/DesignerTests.cpp
 	tests/core/EditTests.cpp
@@ -171,6 +176,7 @@ if(EXISTS ${SPYHOP_MARIADB}/develop/headers/mysql.h)
 	# Not part of ctest: it needs a server
 	add_executable(db_tests
 		tests/db/main.cpp
+		tests/db/AdminTests.cpp
 		tests/db/DbSessionTests.cpp
 		tests/db/DesignerTests.cpp
 		tests/db/EditRunnerTests.cpp
@@ -190,6 +196,14 @@ if(HAIKU AND TARGET spyhop_db)
 		app/AppServices.cpp
 		app/MainWindow.cpp
 		app/SpyhopApp.cpp
+		app/admin/AccountWindow.cpp
+		app/admin/AdminPage.cpp
+		app/admin/ChartView.cpp
+		app/admin/ProcessesPage.cpp
+		app/admin/RecordList.cpp
+		app/admin/StatusPage.cpp
+		app/admin/UsersPage.cpp
+		app/admin/VariablesPage.cpp
 		app/connection/ConnectionWindow.cpp
 		app/connection/ServerConnection.cpp
 		app/designer/TableDesignerView.cpp
@@ -236,6 +250,7 @@ if(HAIKU AND TARGET spyhop_db)
 
 	# Not part of ctest: they open windows and need a server
 	add_executable(app_tests
+		tests/app/AdminTests.cpp
 		tests/app/CrashReport.cpp
 		tests/app/DesignerTests.cpp
 		tests/app/EditTests.cpp

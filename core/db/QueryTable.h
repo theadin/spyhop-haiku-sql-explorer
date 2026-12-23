@@ -19,6 +19,8 @@ public:
 	void AddRow(Row row) { fRows.push_back(std::move(row)); }
 	int RowCount() const { return static_cast<int>(fRows.size()); }
 
+	const std::vector<std::string>& ColumnNames() const { return fColumnNames; }
+
 	// False for a column this server does not have
 	bool HasColumn(std::string_view column) const;
 

@@ -11,6 +11,7 @@
 #include <algorithm>
 
 #include "app/AppServices.h"
+#include "app/admin/AdminPage.h"
 #include "app/connection/ServerConnection.h"
 #include "app/designer/TableDesignerView.h"
 #include "app/editor/SqlEditor.h"
@@ -216,19 +217,19 @@ WorkspaceView::UnsavedWork() const
 		editCount += tab->UnappliedEditCount();
 		statementCount += tab->Transaction().PendingCount();
 	}
-	std::string designs;
+	std::string unapplied;
 	for (int i = 0; i < fTabs->CountTabs(); i++) {
-		const TableDesignerView* designer = dynamic_cast<TableDesignerView*>(fTabs->ContentAt(i));
-		if (designer != nullptr && designer->HasChanges())
-			designs += (designs.empty() ? "\"" : ", \"") + designer->Title() + "\"";
+		const WorkspaceDocument* document = dynamic_cast<WorkspaceDocument*>(fTabs->ContentAt(i));
+		if (document != nullptr && document->HasUnappliedChanges())
+			unapplied += (unapplied.empty() ? "\"" : ", \"") + document->Title() + "\"";
 	}
 	std::string text;
 	if (statementCount > 0)
 		text += "\n  • " + NumberText::WithThousands(statementCount) + " uncommitted statement(s) will be rolled back";
 	if (editCount > 0)
 		text += "\n  • " + NumberText::WithThousands(editCount) + " edited row(s) in the results will not be saved";
-	if (!designs.empty())
-		text += "\n  • table changes that were not applied in " + designs;
+	if (!unapplied.empty())
+		text += "\n  • changes that were not applied in " + unapplied;
 	return text;
 }
 
@@ -257,6 +258,15 @@ WorkspaceView::HandleCommand(BMessage* message)
 		return true;
 	}
 
+	static const std::pair<uint32, AdminPageKind> kPages[] = { { kMessageServerStatus, AdminPageKind::Status },
+		{ kMessageProcesses, AdminPageKind::Processes }, { kMessageUsers, AdminPageKind::Users },
+		{ kMessageVariables, AdminPageKind::Variables } };
+	for (const auto& [what, kind] : kPages) {
+		if (message->what == what) {
+			OpenAdminPage(kind);
+			return true;
+		}
+	}
 	if (message->what == kMessageCloseSqlTab) {
 		CloseTab(fTabs->Selection());
 		return true;
@@ -518,6 +528,27 @@ WorkspaceView::OpenDesigner(const std::string& schema, const std::optional<std::
 	UpdateTabTitle(designer);
 	fTabs->Select(fTabs->CountTabs() - 1);
 	return designer;
+}
+
+
+// #pragma mark - Administration
+
+
+AdminPage*
+WorkspaceView::OpenAdminPage(AdminPageKind kind)
+{
+	for (int i = 0; i < fTabs->CountTabs(); i++) {
+		AdminPage* page = dynamic_cast<AdminPage*>(fTabs->ContentAt(i));
+		if (page != nullptr && page->Title() == TitleOf(kind)) {
+			fTabs->Select(i);
+			return page;
+		}
+	}
+	AdminPage* page = CreateAdminPage(kind, fConnection);
+	page->onOutput = [this](const OutputView::Entry& entry) { fOutput->Add(entry); };
+	fTabs->AddTab(page, page->Title());
+	fTabs->Select(fTabs->CountTabs() - 1);
+	return page;
 }
 
 

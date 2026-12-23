@@ -73,6 +73,11 @@ sh tools/test-servers.sh stop    # remove those servers again
 - Export: `ResultExporter::Job` is a copy of the edits, so the file is written on another thread. Tips: `QueryTipAdvisor` is pure and gets its table information and EXPLAIN through functions.
 - `SnippetLibrary` calls its listeners on the main window's thread. A view that listens must remove itself in its destructor.
 - A dialog that can be resized gives `ModalWindow` its first size. Without one it is as small as its content allows.
+- Administration: `core/admin` reads and writes the SQL, `AdminPage` is the base of the pages. `AdminStatement` has two texts: `sql` can hold a password and is only sent, `shownSql` is what is shown and logged. Text the app quotes itself needs `AdminSql::kUseBackslashes` to run first.
+- `KILL` goes through `ServerConnection::RunOnce`, on the connection that is already open, because a full server accepts no new one.
+- A view that is already in a layout must not get a second one (`BLayoutBuilder::Group<>(view, ...)`): that takes it out of its parent. Fill the one it has (`view->GroupLayout()`).
+- A `BColumnListView` sorts on a thread of its own when it is added to a window. Do not move it to another window before that is done.
+- The screen saver of the Haiku PC hides nothing from the tests, but a test that calls the debugger just stops: `/var/log/syslog` then has the reason and the stack.
 - Dialogs and questions wait for their answer (`ModalWindow::Go`, `Question::Ask`), and the window behind them handles nothing meanwhile.
 - Scintilla makes its fonts only once it is in a window, and crashes when it needed them earlier. `SqlEditor::AllAttached` takes care of that.
 - Text in `core/` is UTF-8 and offsets are bytes, as in Scintilla. Values of a result stay the text the server sent; `ValueKind` says how to show and sort them.

@@ -40,6 +40,12 @@ private:
 };
 
 
+const TestServer& Server();
+
+// The same server with an account that may do everything
+const TestServer& AdminServer();
+
+
 // Waits until something is true, for at most this many seconds. The window is locked while the condition is looked at.
 bool WaitUntil(BWindow* window, const std::function<bool()>& condition, double seconds = 15);
 
@@ -52,7 +58,7 @@ BWindow* FindWindow(const std::string& title);
 class OpenWorkspace {
 public:
 	// Connections with the same id share their saved tabs and history
-	explicit OpenWorkspace(const std::string& connectionId);
+	explicit OpenWorkspace(const std::string& connectionId, const TestServer& server = Server());
 	~OpenWorkspace();
 
 	// Runs something on the window, which is locked meanwhile
@@ -100,5 +106,3 @@ private:
 	const std::vector<std::string> fTearDown;
 };
 
-
-const TestServer& Server();

@@ -45,6 +45,22 @@ ServerConnection::ReconnectingSource::Query(const std::string& sql, const std::v
 
 
 void
+ServerConnection::ReconnectingSource::Run(const std::string& statement)
+{
+	if (fSession == nullptr)
+		Connect();
+	try {
+		fSession->Query(statement);
+	} catch (const DbError& error) {
+		// The next query opens a new session
+		if (error.IsConnectionLost())
+			fSession.reset();
+		throw;
+	}
+}
+
+
+void
 ServerConnection::ReconnectingSource::KeepAlive()
 {
 	if (fSession != nullptr && !fSession->Ping())
@@ -116,6 +132,22 @@ ServerConnection::Post(std::function<void(ServerConnection&)> job)
 		} catch (const std::exception&) {
 			// Nobody waits for these jobs. What they load is asked for again the next time it is needed.
 		}
+	});
+}
+
+
+void
+ServerConnection::RunOnce(const std::shared_ptr<TaskQueue>& queue, const std::string& statement,
+	std::function<void(const std::optional<std::string>&)> done)
+{
+	fWorker.Post([self = shared_from_this(), queue, statement, done = std::move(done)] {
+		std::optional<std::string> error;
+		try {
+			self->fSource->Run(statement);
+		} catch (const std::exception& failure) {
+			error = failure.what();
+		}
+		queue->Post([done, error] { done(error); });
 	});
 }
 

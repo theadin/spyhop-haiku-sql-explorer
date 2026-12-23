@@ -11,6 +11,9 @@ struct AppSettings {
 
 	double editorFontSize = 13;
 
+	// How often the server status and the client connections are read again, unless another rate is chosen on the page
+	int refreshSeconds = 2;
+
 	// Version of the usage disclaimer the user accepted; 0 is never
 	int acceptedDisclaimerVersion = 0;
 };

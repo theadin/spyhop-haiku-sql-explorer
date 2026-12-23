@@ -73,6 +73,7 @@ public:
 	void Apply();
 
 	std::string Title() const override;
+	bool HasUnappliedChanges() const override { return HasChanges(); }
 	std::string ToolTipText() const override;
 	void AskToClose(std::function<void()> close) override;
 

@@ -61,9 +61,14 @@ A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB,
 - Indexes on expressions are not shown and stay as they are.
 - Changing the character set of a table is for columns that are added later; the existing columns keep theirs.
 
-Shortcuts use Haiku's Command key, which is Alt or Ctrl depending on your keymap.
+**Administration** (the Server menu)
+- Server status: queries per second, network traffic and connected threads as small charts, the most important numbers, and all counters of the server with a filter. It is read again every 2 seconds, or at the rate you choose.
+- Client connections: who is connected and what they run. You can stop a statement or close a connection.
+- Users and privileges: add and drop accounts, set passwords, and grant or revoke privileges for the whole server or for one schema. The list of privileges comes from the server, so it fits MySQL and MariaDB. Privileges on single tables, columns and routines are only shown, on the Grants page.
+- System variables, with a filter. Global ones can be changed until the server restarts.
+- Every change is shown as SQL first. Passwords and password hashes are hidden there and in the output log.
 
-The administration pages come later.
+Shortcuts use Haiku's Command key, which is Alt or Ctrl depending on your keymap.
 
 **Good to know**
 - "Verify CA" also checks the host name, because the database driver has no setting in between.

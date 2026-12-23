@@ -32,6 +32,16 @@ struct TestServer {
 		return server;
 	}
 
+	// The same server with an account that may manage users and change global settings
+	static TestServer
+	AdminFromEnvironment()
+	{
+		TestServer server = FromEnvironment();
+		server.profile.userName = Value("SPYHOP_TEST_ADMIN_USER");
+		server.password = Value("SPYHOP_TEST_ADMIN_PASSWORD");
+		return server;
+	}
+
 private:
 	static std::string
 	Value(const char* name, const char* fallback = "")

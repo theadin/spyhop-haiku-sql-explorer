@@ -13,6 +13,9 @@ public:
 	virtual std::string Title() const = 0;
 	virtual std::string ToolTipText() const = 0;
 
+	// Something was filled in that did not go to the server yet. SQL tabs answer in more detail.
+	virtual bool HasUnappliedChanges() const { return false; }
+
 	// Asks what to do with work that is not saved. The function is called when the tab can be closed, which can be later.
 	virtual void AskToClose(std::function<void()> close) = 0;
 };

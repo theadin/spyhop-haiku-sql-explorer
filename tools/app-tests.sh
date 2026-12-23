@@ -19,6 +19,7 @@ code=0
 ssh -o BatchMode=yes -o ConnectTimeout=10 "$HAIKU_SSH" 'sh -s' <<REMOTE || code=$?
 export SPYHOP_TEST_HOST='$TEST_HOST' SPYHOP_TEST_USER='$TEST_USER'
 export SPYHOP_TEST_PASSWORD='$TEST_PASSWORD' SPYHOP_TEST_SCHEMA='$TEST_SCHEMA'
+export SPYHOP_TEST_ADMIN_USER='$TEST_ADMIN_USER' SPYHOP_TEST_ADMIN_PASSWORD='$TEST_ADMIN_PASSWORD'
 rm -rf /tmp/spyhop-shots /tmp/spyhop-app-tests && mkdir /tmp/spyhop-shots /tmp/spyhop-app-tests
 cd /tmp/spyhop-app-tests
 

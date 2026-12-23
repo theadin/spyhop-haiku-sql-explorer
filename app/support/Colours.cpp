@@ -68,6 +68,13 @@ FoundCurrent()
 	return mix_color(ui_color(B_DOCUMENT_BACKGROUND_COLOR), make_color(255, 135, 0), IsDark() ? 160 : 190);
 }
 
+
+rgb_color
+Chart()
+{
+	return IsDark() ? make_color(0x33, 0x8c, 0xed) : make_color(0x25, 0x7d, 0xe0);
+}
+
 } // namespace Colours
 
 

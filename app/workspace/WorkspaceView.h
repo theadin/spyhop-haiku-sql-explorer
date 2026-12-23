@@ -27,6 +27,8 @@ class TableDesignerView;
 class TabPanel;
 class TaskQueue;
 class WorkspaceDocument;
+class AdminPage;
+enum class AdminPageKind;
 
 // Everything of one open connection: the navigator, the SQL tabs, and the output and history below them
 class WorkspaceView : public BGroupView {
@@ -51,7 +53,11 @@ public:
 		kMessageFind = 'wfnd',
 		kMessageFindNext = 'wfnx',
 		kMessageFindPrevious = 'wfpr',
-		kMessageFilterColumns = 'wfcl'
+		kMessageFilterColumns = 'wfcl',
+		kMessageServerStatus = 'wsta',
+		kMessageProcesses = 'wprc',
+		kMessageUsers = 'wusr',
+		kMessageVariables = 'wvar'
 	};
 
 	explicit WorkspaceView(const std::shared_ptr<ServerConnection>& connection);
@@ -90,6 +96,11 @@ public:
 
 	// Shows the tab of the table, or opens one. Without a name it starts a new table.
 	TableDesignerView* OpenDesigner(const std::string& schema, const std::optional<std::string>& table);
+
+	// ---- Administration ----
+
+	// Shows the page, which is open once at most
+	AdminPage* OpenAdminPage(AdminPageKind kind);
 
 	NavigatorView* Navigator() const { return fNavigator; }
 	SnippetsView* Snippets() const { return fSnippets; }

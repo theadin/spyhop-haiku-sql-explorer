@@ -284,3 +284,11 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 - **Better than the C# app:** the primary key keeps its own column order and prefix lengths; a CHECK of a MariaDB column (every JSON column has one), the SRID of a MySQL column, and the comment and invisibility of an index are not lost.
 - **Server rule:** MySQL 8.4 refuses to change a primary key while a foreign key of the same table points at it. Drop that key first.
 - **Not tested:** dragging rows, the menus and other real mouse and keyboard use.
+
+### 2026-12-23: Administration pages
+
+- **Built:** the Server menu with server status, client connections, users and privileges, and system variables (`core/admin`, `app/admin`).
+- **Tested from the Haiku PC on MySQL 8.0 and 8.4 and MariaDB 10.11 (without and with TLS) and 11.4:** 36 window tests and 32 database tests, 5 of each new. Every privilege that these servers list was granted, read back and revoked.
+- **Better than the C# app:** the privileges come from `SHOW PRIVILEGES` instead of a fixed list, and the backslashes in schema patterns (`my\_db`) are kept, so a REVOKE finds the grant.
+- **Decided:** privileges on tables, columns and routines, and the members of roles, are shown and not edited.
+- **Not tested:** MySQL 5.7, and real mouse and keyboard use.

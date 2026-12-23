@@ -575,7 +575,10 @@ TEST_CASE("Metadata: everything the navigator shows")
 	CHECK(routines[0].name == "spyhop_function");
 	CHECK(routines[0].isFunction);
 	CHECK_FALSE(routines[1].isFunction);
-	const std::vector<TriggerInfo> triggers = metadata.GetTriggers(schema);
+
+	// The window tests can have triggers in this schema at the same moment
+	std::vector<TriggerInfo> triggers = metadata.GetTriggers(schema);
+	std::erase_if(triggers, [](const TriggerInfo& trigger) { return trigger.tableName != "spyhop_orders"; });
 	REQUIRE(triggers.size() == 1);
 	CHECK(triggers[0].tableName == "spyhop_orders");
 	CHECK(triggers[0].event == "INSERT");

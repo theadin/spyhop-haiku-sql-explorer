@@ -63,16 +63,24 @@ public:
 	void RunChanges(const std::shared_ptr<TaskQueue>& queue, const std::vector<std::string>& statements,
 		std::function<void(size_t doneCount, const std::optional<std::string>& error)> done);
 
+	// Runs one statement that changes something on the metadata session, for when no new connection may be possible. It is
+	// not repeated when the connection is lost. done receives the error, if there was one.
+	void RunOnce(const std::shared_ptr<TaskQueue>& queue, const std::string& statement,
+		std::function<void(const std::optional<std::string>& error)> done);
+
 	// The source of the metadata thread's own queries, for services other than MetadataService. Only for that thread.
 	QuerySource& Source() { return *fSource; }
 
 private:
-	// Opens the session again when it was lost. All queries of this session only read, so repeating one is safe.
+	// Opens the session again when it was lost. The queries of this session only read, so repeating one is safe.
 	class ReconnectingSource : public QuerySource {
 	public:
 		ReconnectingSource(const ConnectionProfile& profile, const std::string& password);
 
 		QueryTable Query(const std::string& sql, const std::vector<std::string>& parameters) override;
+
+		// Does not repeat the statement
+		void Run(const std::string& statement);
 		void KeepAlive();
 
 	private:
