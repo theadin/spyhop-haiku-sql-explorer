@@ -23,8 +23,10 @@ class OutputView;
 class ServerConnection;
 class SnippetsView;
 class SqlTabView;
+class TableDesignerView;
 class TabPanel;
 class TaskQueue;
+class WorkspaceDocument;
 
 // Everything of one open connection: the navigator, the SQL tabs, and the output and history below them
 class WorkspaceView : public BGroupView {
@@ -74,13 +76,20 @@ public:
 
 	// ---- SQL tabs ----
 
+	// Null when another kind of tab is shown
 	SqlTabView* CurrentTab() const;
+	std::vector<SqlTabView*> SqlTabs() const;
 	TabPanel* Tabs() const { return fTabs; }
 
 	// An empty tab. Without a schema it starts in the one of the active tab.
 	SqlTabView* AddTab(const std::string& sql = "", const std::optional<std::string>& schema = std::nullopt);
 	void CloseTab(int index);
 	void OpenFiles(const std::vector<entry_ref>& files);
+
+	// ---- Table designer ----
+
+	// Shows the tab of the table, or opens one. Without a name it starts a new table.
+	TableDesignerView* OpenDesigner(const std::string& schema, const std::optional<std::string>& table);
 
 	NavigatorView* Navigator() const { return fNavigator; }
 	SnippetsView* Snippets() const { return fSnippets; }
@@ -107,7 +116,7 @@ private:
 	SqlTabView* AddTabWithState(const SqlTabState& state);
 	void SaveSession();
 	void MarkSessionChanged();
-	void UpdateTabTitle(SqlTabView* tab);
+	void UpdateTabTitle(const WorkspaceDocument* document);
 	void TabSelected();
 	void ShowNavigatorMenu(const NavigatorNode* node, BPoint screenWhere);
 

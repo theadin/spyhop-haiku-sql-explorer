@@ -14,6 +14,7 @@
 #include "app/workspace/LogViews.h"
 #include "app/workspace/ResultView.h"
 #include "app/workspace/TabSession.h"
+#include "app/workspace/WorkspaceDocument.h"
 #include "core/db/EditRunner.h"
 #include "core/edit/TransactionState.h"
 #include "core/model/StatementResult.h"
@@ -37,7 +38,7 @@ class TabPanel;
 class TaskQueue;
 
 // One SQL tab: the editor, the buttons that run it, and the results below. It has a server session of its own.
-class SqlTabView : public BGroupView {
+class SqlTabView : public BGroupView, public WorkspaceDocument {
 public:
 	SqlTabView(const std::shared_ptr<ServerConnection>& connection, const SqlTabState& state);
 	~SqlTabView() override;
@@ -60,8 +61,8 @@ public:
 	// ---- State ----
 
 	// The name on the tab, with " *" when the text is not saved in its file
-	std::string Title() const;
-	std::string ToolTipText() const;
+	std::string Title() const override;
+	std::string ToolTipText() const override;
 	SqlTabState State() const;
 
 	const std::optional<std::string>& Schema() const { return fSchema; }
@@ -100,9 +101,8 @@ public:
 	void Save();
 	void SaveAs();
 
-	// Asks what to do with text that is not saved. The function is called when the tab can be closed, which is later when
-	// the user has to choose a file first.
-	void AskToClose(std::function<void()> close);
+	// The function is called later when the user has to choose a file first
+	void AskToClose(std::function<void()> close) override;
 
 	// ---- Finding text ----
 

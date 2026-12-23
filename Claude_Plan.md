@@ -276,3 +276,11 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 - **Decided:** an export includes edits that are not applied yet, because it writes what is on screen.
 - **Differs from the C# app:** the END of a CASE is not taken for a column name, so tips are not lost.
 - **Not tested:** the file panel and real mouse and keyboard use.
+
+### 2026-12-23: Table designer
+
+- **Built:** `core/designer` (the model, reading a table, writing CREATE and ALTER), `app/designer/TableDesignerView`, and `app/grid/EditTable`, a table to fill in that the administration pages can use too. Every tab of a workspace is a `WorkspaceDocument` now; use `WorkspaceView::SqlTabs()` for the SQL tabs.
+- **Tested from the Haiku PC on MySQL 8.0 and 8.4 and MariaDB 10.11 (without and with TLS) and 11.4:** 31 window tests and 27 database tests, 2 and 6 of them new. A table with 21 kinds of columns is read, every column is written twice, and SHOW CREATE TABLE is the same as before.
+- **Better than the C# app:** the primary key keeps its own column order and prefix lengths; a CHECK of a MariaDB column (every JSON column has one), the SRID of a MySQL column, and the comment and invisibility of an index are not lost.
+- **Server rule:** MySQL 8.4 refuses to change a primary key while a foreign key of the same table points at it. Drop that key first.
+- **Not tested:** dragging rows, the menus and other real mouse and keyboard use.

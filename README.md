@@ -53,9 +53,17 @@ A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB,
 - The Snippets tab beside the schemas keeps SQL you use often, with a name and a tag. It is inserted at the caret or opened in a new tab, and never run by itself. All connections share the snippets.
 - "Tips" (Command+I) compares the current SELECT, UPDATE or DELETE with the tables' indexes and the server's execution plan, and suggests how to make it faster. The statement is not run, and suggested SQL is only shown and copied.
 
+**Table designer**
+- "Create table…" and "Alter table…" in the navigator's menu open a tab with the columns, indexes, foreign keys, triggers and options of a table. Type into the cells, tick the boxes, or choose from the menus; drag a row or use Up and Down to move a column.
+- The SQL contains only what you changed. It is shown first, can still be changed, and runs only when you accept it. When a statement fails, the ones before it stay applied and your edits stay in the tab.
+- Renaming a column also renames it in the indexes and foreign keys of the table. A column that they use cannot be deleted.
+- Triggers are edited as whole CREATE TRIGGER statements. A changed trigger is dropped and created again.
+- Indexes on expressions are not shown and stay as they are.
+- Changing the character set of a table is for columns that are added later; the existing columns keep theirs.
+
 Shortcuts use Haiku's Command key, which is Alt or Ctrl depending on your keymap.
 
-The table designer and the administration pages come later.
+The administration pages come later.
 
 **Good to know**
 - "Verify CA" also checks the host name, because the database driver has no setting in between.

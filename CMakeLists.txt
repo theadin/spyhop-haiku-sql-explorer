@@ -42,6 +42,11 @@ add_library(spyhop_core STATIC
 	core/db/QueryRunMonitor.cpp
 	core/db/QueryTable.cpp
 	core/db/ServerVersion.cpp
+	core/designer/TableDdl.cpp
+	core/designer/TableDefinition.cpp
+	core/designer/TableDesign.cpp
+	core/designer/TableReader.cpp
+	core/designer/TriggerStatement.cpp
 	core/edit/EditStatement.cpp
 	core/edit/EditableResult.cpp
 	core/edit/ResultEdits.cpp
@@ -111,6 +116,7 @@ enable_testing()
 add_executable(core_tests
 	tests/core/main.cpp
 	tests/core/ByteSizeTests.cpp
+	tests/core/DesignerTests.cpp
 	tests/core/EditTests.cpp
 	tests/core/ExportTests.cpp
 	tests/core/FindTests.cpp
@@ -166,6 +172,7 @@ if(EXISTS ${SPYHOP_MARIADB}/develop/headers/mysql.h)
 	add_executable(db_tests
 		tests/db/main.cpp
 		tests/db/DbSessionTests.cpp
+		tests/db/DesignerTests.cpp
 		tests/db/EditRunnerTests.cpp
 	)
 	target_compile_definitions(db_tests PRIVATE SPYHOP_PLUGIN_DIRECTORY="${SPYHOP_MARIADB}/lib/plugin")
@@ -185,10 +192,12 @@ if(HAIKU AND TARGET spyhop_db)
 		app/SpyhopApp.cpp
 		app/connection/ConnectionWindow.cpp
 		app/connection/ServerConnection.cpp
+		app/designer/TableDesignerView.cpp
 		app/editor/CodeView.cpp
 		app/editor/EditorStyle.cpp
 		app/editor/SqlEditor.cpp
 		app/grid/CellEditor.cpp
+		app/grid/EditTable.cpp
 		app/grid/ResultGrid.cpp
 		app/home/HomeView.cpp
 		app/snippets/SnippetWindow.cpp
@@ -228,6 +237,7 @@ if(HAIKU AND TARGET spyhop_db)
 	# Not part of ctest: they open windows and need a server
 	add_executable(app_tests
 		tests/app/CrashReport.cpp
+		tests/app/DesignerTests.cpp
 		tests/app/EditTests.cpp
 		tests/app/HomeTests.cpp
 		tests/app/TestApp.cpp

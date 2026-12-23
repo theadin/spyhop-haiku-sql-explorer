@@ -12,6 +12,7 @@
 
 #include "app/AppServices.h"
 #include "app/connection/ServerConnection.h"
+#include "app/designer/TableDesignerView.h"
 #include "app/editor/SqlEditor.h"
 #include "app/snippets/SnippetsView.h"
 #include "app/support/ClipboardText.h"
@@ -211,16 +212,23 @@ WorkspaceView::UnsavedWork() const
 {
 	int editCount = 0;
 	int statementCount = 0;
-	for (int i = 0; i < fTabs->CountTabs(); i++) {
-		const SqlTabView* tab = dynamic_cast<SqlTabView*>(fTabs->ContentAt(i));
+	for (const SqlTabView* tab : SqlTabs()) {
 		editCount += tab->UnappliedEditCount();
 		statementCount += tab->Transaction().PendingCount();
+	}
+	std::string designs;
+	for (int i = 0; i < fTabs->CountTabs(); i++) {
+		const TableDesignerView* designer = dynamic_cast<TableDesignerView*>(fTabs->ContentAt(i));
+		if (designer != nullptr && designer->HasChanges())
+			designs += (designs.empty() ? "\"" : ", \"") + designer->Title() + "\"";
 	}
 	std::string text;
 	if (statementCount > 0)
 		text += "\n  • " + NumberText::WithThousands(statementCount) + " uncommitted statement(s) will be rolled back";
 	if (editCount > 0)
 		text += "\n  • " + NumberText::WithThousands(editCount) + " edited row(s) in the results will not be saved";
+	if (!designs.empty())
+		text += "\n  • table changes that were not applied in " + designs;
 	return text;
 }
 
@@ -235,7 +243,7 @@ WorkspaceView::Closing()
 bool
 WorkspaceView::HandleCommand(BMessage* message)
 {
-	// These two need no tab
+	// These need no SQL tab
 	if (message->what == kMessageNewSqlTab) {
 		AddTab();
 		return true;
@@ -249,6 +257,11 @@ WorkspaceView::HandleCommand(BMessage* message)
 		return true;
 	}
 
+	if (message->what == kMessageCloseSqlTab) {
+		CloseTab(fTabs->Selection());
+		return true;
+	}
+
 	SqlTabView* tab = CurrentTab();
 	if (tab == nullptr)
 		return false;
@@ -258,9 +271,6 @@ WorkspaceView::HandleCommand(BMessage* message)
 			return true;
 		case kMessageSaveFileAs:
 			tab->SaveAs();
-			return true;
-		case kMessageCloseSqlTab:
-			CloseTab(fTabs->Selection());
 			return true;
 		case kMessageExecuteAll:
 			tab->ExecuteAll();
@@ -325,6 +335,18 @@ WorkspaceView::CurrentTab() const
 }
 
 
+std::vector<SqlTabView*>
+WorkspaceView::SqlTabs() const
+{
+	std::vector<SqlTabView*> tabs;
+	for (int i = 0; i < fTabs->CountTabs(); i++) {
+		if (SqlTabView* tab = dynamic_cast<SqlTabView*>(fTabs->ContentAt(i)))
+			tabs.push_back(tab);
+	}
+	return tabs;
+}
+
+
 SqlTabView*
 WorkspaceView::AddTab(const std::string& sql, const std::optional<std::string>& schema)
 {
@@ -363,13 +385,13 @@ WorkspaceView::AddTabWithState(const SqlTabState& state)
 
 
 void
-WorkspaceView::UpdateTabTitle(SqlTabView* tab)
+WorkspaceView::UpdateTabTitle(const WorkspaceDocument* document)
 {
-	const int index = fTabs->IndexOf(tab);
+	const int index = fTabs->IndexOf(dynamic_cast<const BView*>(document));
 	if (index < 0)
 		return;
-	fTabs->SetLabel(index, tab->Title());
-	fTabs->SetTabToolTip(index, tab->ToolTipText());
+	fTabs->SetLabel(index, document->Title());
+	fTabs->SetTabToolTip(index, document->ToolTipText());
 }
 
 
@@ -391,12 +413,12 @@ WorkspaceView::TabSelected()
 void
 WorkspaceView::CloseTab(int index)
 {
-	SqlTabView* tab = dynamic_cast<SqlTabView*>(fTabs->ContentAt(index));
-	if (tab == nullptr)
+	WorkspaceDocument* document = dynamic_cast<WorkspaceDocument*>(fTabs->ContentAt(index));
+	if (document == nullptr)
 		return;
-	tab->AskToClose([this, tab] {
+	document->AskToClose([this, content = fTabs->ContentAt(index)] {
 		// It may have moved while the user was choosing a file
-		const int index = fTabs->IndexOf(tab);
+		const int index = fTabs->IndexOf(content);
 		if (index < 0)
 			return;
 		fTabs->RemoveTab(index);
@@ -414,9 +436,9 @@ WorkspaceView::OpenFiles(const std::vector<entry_ref>& files)
 
 		// A file that is already open is shown
 		bool isOpen = false;
-		for (int i = 0; i < fTabs->CountTabs() && !isOpen; i++) {
-			if (dynamic_cast<SqlTabView*>(fTabs->ContentAt(i))->ToolTipText() == path.Path()) {
-				fTabs->Select(i);
+		for (const SqlTabView* tab : SqlTabs()) {
+			if (tab->ToolTipText() == path.Path()) {
+				fTabs->Select(fTabs->IndexOf(tab));
 				isOpen = true;
 			}
 		}
@@ -454,13 +476,48 @@ void
 WorkspaceView::SaveSession()
 {
 	SessionState session;
-	session.selectedTab = fTabs->Selection();
-	for (int i = 0; i < fTabs->CountTabs(); i++)
-		session.tabs.push_back(dynamic_cast<SqlTabView*>(fTabs->ContentAt(i))->State());
+
+	// Only the SQL tabs come back
+	for (SqlTabView* tab : SqlTabs()) {
+		if (tab == fTabs->SelectedContent())
+			session.selectedTab = static_cast<int>(session.tabs.size());
+		session.tabs.push_back(tab->State());
+	}
 
 	// A failure is tried again with the next change
 	AppServices::Get().sessions.Save(fConnection->Profile().id, session);
 	fSessionChangeTime = 0;
+}
+
+
+// #pragma mark - Table designer
+
+
+TableDesignerView*
+WorkspaceView::OpenDesigner(const std::string& schema, const std::optional<std::string>& table)
+{
+	// A table is designed in one tab only
+	for (int i = 0; i < fTabs->CountTabs() && table; i++) {
+		TableDesignerView* designer = dynamic_cast<TableDesignerView*>(fTabs->ContentAt(i));
+		if (designer != nullptr && designer->Schema() == schema && designer->TableName() == table) {
+			fTabs->Select(i);
+			return designer;
+		}
+	}
+
+	TableDesignerView* designer = new TableDesignerView(fConnection, schema, table);
+	designer->onTitleChanged = [this, designer] { UpdateTabTitle(designer); };
+	designer->onOutput = [this](const OutputView::Entry& entry) { fOutput->Add(entry); };
+	designer->onApplied = [this, schema] {
+		for (const Kind folder : { Kind::TablesFolder, Kind::TriggersFolder })
+			fNavigator->Tree().ReloadFolder(schema, folder);
+		fNavigator->UpdateRows();
+		fConnection->Post([schema](ServerConnection& connection) { connection.Completion().Refresh(schema); });
+	};
+	fTabs->AddTab(designer, designer->Title());
+	UpdateTabTitle(designer);
+	fTabs->Select(fTabs->CountTabs() - 1);
+	return designer;
 }
 
 
@@ -481,8 +538,7 @@ WorkspaceView::SetDefaultSchema(const std::string& schema)
 {
 	// The active tab moves to it, and tabs without a schema get it
 	fConnection->defaultSchema = schema;
-	for (int i = 0; i < fTabs->CountTabs(); i++) {
-		SqlTabView* tab = dynamic_cast<SqlTabView*>(fTabs->ContentAt(i));
+	for (SqlTabView* tab : SqlTabs()) {
 		if (!tab->IsBusy() && (tab == CurrentTab() || !tab->Schema()))
 			tab->SetSchema(schema);
 	}
@@ -598,6 +654,10 @@ WorkspaceView::ShowNavigatorMenu(const NavigatorNode* node, BPoint screenWhere)
 	const auto addTemplate = [&](const std::string& label, std::string (*sqlFor)(std::string_view)) {
 		add(label, [this, schema = node->schema, sqlFor] { AddTab(sqlFor(schema), schema); });
 	};
+	const auto addCreateTable = [&] {
+		add("Create table…", [this, schema = node->schema] { OpenDesigner(schema, std::nullopt); });
+		addTemplate("Create table with SQL…", ObjectTemplates::Table);
+	};
 	const auto addCopyName = [&] {
 		add("Copy name", [name = node->name] { CopyToClipboard(SqlIdentifier::QuoteIfNeeded(name)); });
 	};
@@ -618,7 +678,7 @@ WorkspaceView::ShowNavigatorMenu(const NavigatorNode* node, BPoint screenWhere)
 				add("Set as default schema", [this, name = node->name] { SetDefaultSchema(name); });
 				add("New SQL tab for this schema", [this, name = node->name] { AddTab("", name); });
 				menu.AddSeparatorItem();
-				addTemplate("Create table…", ObjectTemplates::Table);
+				addCreateTable();
 				addCopyName();
 				addReload();
 				menu.AddSeparatorItem();
@@ -627,7 +687,7 @@ WorkspaceView::ShowNavigatorMenu(const NavigatorNode* node, BPoint screenWhere)
 				break;
 
 			case Kind::TablesFolder:
-				addTemplate("Create table…", ObjectTemplates::Table);
+				addCreateTable();
 				addReload();
 				break;
 			case Kind::ViewsFolder:
@@ -660,8 +720,10 @@ WorkspaceView::ShowNavigatorMenu(const NavigatorNode* node, BPoint screenWhere)
 				addCopyName();
 				addReload();
 				menu.AddSeparatorItem();
-				if (node->kind == Kind::Table)
+				if (node->kind == Kind::Table) {
+					add("Alter table…", [this, node] { OpenDesigner(node->schema, node->name); });
 					add("Truncate table…", [this, node] { TruncateTable(*node); });
+				}
 				add(node->kind == Kind::Table ? "Drop table…" : "Drop view…", [this, node] { DropObject(*node); });
 				break;
 
