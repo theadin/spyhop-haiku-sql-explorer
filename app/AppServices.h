@@ -8,6 +8,7 @@
 #include "core/store/SchemaCacheStore.h"
 #include "core/store/SessionStore.h"
 #include "core/store/SettingsStore.h"
+#include "core/store/SnippetLibrary.h"
 
 namespace spyhop {
 
@@ -20,8 +21,9 @@ public:
 	// own files
 	const std::filesystem::path dataDirectory;
 
-	// The connections and the settings are used on the main window's thread only; the other stores on any thread
+	// The connections, the snippets and the settings are used on the main window's thread only; the other stores on any thread
 	ConnectionStore connections;
+	SnippetLibrary snippets;
 	SettingsStore settingsStore;
 	AppSettings settings;
 

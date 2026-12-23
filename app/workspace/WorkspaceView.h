@@ -21,6 +21,7 @@ class HistoryView;
 class NavigatorView;
 class OutputView;
 class ServerConnection;
+class SnippetsView;
 class SqlTabView;
 class TabPanel;
 class TaskQueue;
@@ -39,6 +40,7 @@ public:
 		kMessageExecuteCurrent = 'wcur',
 		kMessageStop = 'wstp',
 		kMessageExplain = 'wexp',
+		kMessageTips = 'wtip',
 		kMessageToggleComment = 'wcmt',
 		kMessageDuplicateLine = 'wdup',
 		kMessageSuggest = 'wsug',
@@ -81,6 +83,10 @@ public:
 	void OpenFiles(const std::vector<entry_ref>& files);
 
 	NavigatorView* Navigator() const { return fNavigator; }
+	SnippetsView* Snippets() const { return fSnippets; }
+
+	// The schemas and the snippets
+	TabPanel* SideTabs() const { return fSideTabs; }
 	OutputView* Output() const { return fOutput; }
 	HistoryView* History() const { return fHistory; }
 
@@ -120,6 +126,8 @@ private:
 	std::unique_ptr<BFilePanel> fOpenPanel;
 
 	NavigatorView* fNavigator = nullptr;
+	SnippetsView* fSnippets;
+	TabPanel* fSideTabs;
 	TabPanel* fTabs;
 	TabPanel* fBottomTabs;
 	OutputView* fOutput;

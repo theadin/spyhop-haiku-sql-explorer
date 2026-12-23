@@ -13,6 +13,7 @@
 #include "core/db/MetadataService.h"
 #include "core/db/QueryExecutor.h"
 #include "core/db/ServerVersion.h"
+#include "core/tips/ExplainPlan.h"
 #include "tests/db/TestServer.h"
 
 using namespace spyhop;
@@ -428,6 +429,64 @@ TEST_CASE("Stop: at any moment, without harm to the next statement")
 }
 
 // ---- Metadata ----
+
+TEST_CASE("Metadata: columns and indexes for the tips, and the plan of a query")
+{
+	Session session;
+	const std::string schema = *Server().profile.defaultSchema;
+	session.Create("TABLE spyhop_tuning", "(id INT PRIMARY KEY, a INT, b VARCHAR(100), c TEXT, UNIQUE KEY z_unique (a, b(10)), "
+		"KEY a_index (b), FULLTEXT KEY words (c)) ENGINE=InnoDB ROW_FORMAT=COMPACT");
+	session.Create("VIEW spyhop_tuning_view", "AS SELECT id FROM spyhop_tuning");
+	MetadataService metadata(session.db);
+	const std::optional<TableTuningInfo> info = metadata.GetTuningInfo(schema, "spyhop_tuning");
+	REQUIRE(info.has_value());
+	CHECK(info->schema == schema);
+	CHECK(info->table == "spyhop_tuning");
+	CHECK_FALSE(info->isView);
+	CHECK(info->rowEstimate.has_value());
+	CHECK(info->rowFormat == "Compact");
+	CHECK(info->columns.size() == 4);
+
+	// The primary key first, then by name
+	REQUIRE(info->indexes.size() == 4);
+	CHECK(info->indexes[0].name == "PRIMARY");
+	CHECK(info->indexes[0].isUnique);
+	CHECK(info->indexes[1].name == "a_index");
+	CHECK_FALSE(info->indexes[1].isUnique);
+	CHECK(info->indexes[1].type == "BTREE");
+	CHECK(info->indexes[2].type == "FULLTEXT");
+	const IndexDetail& unique = info->indexes[3];
+	CHECK(unique.isUnique);
+	REQUIRE(unique.parts.size() == 2);
+	CHECK(unique.parts[0].column == "a");
+	CHECK_FALSE(unique.parts[0].prefixLength.has_value());
+	CHECK(unique.parts[1].column == "b");
+	CHECK(unique.parts[1].prefixLength == 10);
+
+	const std::optional<TableTuningInfo> view = metadata.GetTuningInfo(schema, "spyhop_tuning_view");
+	REQUIRE(view.has_value());
+	CHECK(view->isView);
+	CHECK(view->indexes.empty());
+	CHECK_FALSE(metadata.GetTuningInfo(schema, "spyhop_missing").has_value());
+
+	// Only MySQL 8 has indexes on expressions
+	if (!IsMariaDbVersion(metadata.GetServerVersion())) {
+		session.Create("TABLE spyhop_expression", "(id INT PRIMARY KEY, a INT, KEY on_expression ((a + 1)))");
+		const std::optional<TableTuningInfo> expression = metadata.GetTuningInfo(schema, "spyhop_expression");
+		REQUIRE(expression->indexes.size() == 2);
+		CHECK(expression->indexes[1].parts[0].IsExpression());
+	}
+
+	// The plans of all statements that get tips
+	for (const char* sql : { "SELECT * FROM spyhop_tuning WHERE a = 1 ORDER BY c", "UPDATE spyhop_tuning SET a = 1 WHERE c = 'x'",
+			"DELETE FROM spyhop_tuning WHERE c = 'x'", "SELECT id FROM spyhop_tuning UNION SELECT 1" }) {
+		CAPTURE(sql);
+		const ExplainPlan plan = ExplainPlan::FromTable(session.db.Query(std::string("EXPLAIN ") + sql));
+		REQUIRE(plan.rows.has_value());
+		CHECK_FALSE(plan.rows->empty());
+		CHECK_FALSE(plan.rows->front().selectType.empty());
+	}
+}
 
 TEST_CASE("Metadata: everything the navigator shows")
 {

@@ -91,6 +91,9 @@ public:
 	void Stop();
 	void Explain();
 
+	// Shows how the current statement could be faster
+	void Tips();
+
 	// Runs SQL without asking. Only for statements of the app that read.
 	void RunQuery(const std::string& sql);
 
@@ -123,6 +126,12 @@ public:
 
 	// Shows the SQL for the edits of a result, and saves them when the user agrees
 	void ApplyEdits(ResultView* view);
+
+	// Asks for a file and writes the rows of a result into it
+	void ExportResult(ResultView* view, ResultExporter::Format format);
+
+	// The same without asking. It is written on another thread; the output log says how it went.
+	void ExportTo(const std::string& path, std::shared_ptr<const ResultExporter::Job> job);
 
 	// Fills the schema menu before a menu opens
 	void MenusBeginning();
@@ -191,6 +200,8 @@ private:
 	bool fIsStopping = false;
 	// The session does something other than a script: COMMIT, or saving edits
 	bool fIsPerforming = false;
+	// The user pressed Stop during it
+	bool fWasStopped = false;
 	// The result that is being read again after its edits were saved. The new one takes its place.
 	std::shared_ptr<ResultSet> fReplacedResult;
 	ResultGrid::Place fPlace;
@@ -212,6 +223,8 @@ private:
 	std::unique_ptr<BMessageRunner> fTicker;
 
 	std::unique_ptr<BFilePanel> fSavePanel;
+	std::unique_ptr<BFilePanel> fExportPanel;
+	std::shared_ptr<const ResultExporter::Job> fExport;
 	std::function<void()> fCloseAfterSave;
 	std::function<void()> fCloseAfterCommit;
 	std::string fStatusText;
@@ -223,6 +236,7 @@ private:
 	BButton* fExecuteCurrentButton;
 	BButton* fStopButton;
 	BButton* fExplainButton;
+	BButton* fTipsButton;
 	BMenu* fSchemaMenu;
 	BMenu* fRowLimitMenu;
 	BMenuField* fSchemaField;

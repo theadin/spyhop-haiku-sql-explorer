@@ -13,6 +13,7 @@
 #include "app/AppServices.h"
 #include "app/connection/ServerConnection.h"
 #include "app/editor/SqlEditor.h"
+#include "app/snippets/SnippetsView.h"
 #include "app/support/ClipboardText.h"
 #include "app/support/Question.h"
 #include "app/support/TabPanel.h"
@@ -75,6 +76,8 @@ WorkspaceView::WorkspaceView(const std::shared_ptr<ServerConnection>& connection
 	:
 	BGroupView("workspace", B_VERTICAL, 0),
 	fConnection(connection),
+	fSnippets(new SnippetsView()),
+	fSideTabs(new TabPanel("side tabs")),
 	fTabs(new TabPanel("sql tabs")),
 	fBottomTabs(new TabPanel("logs")),
 	fOutput(new OutputView()),
@@ -97,6 +100,14 @@ WorkspaceView::WorkspaceView(const std::shared_ptr<ServerConnection>& connection
 		if (index < 0)
 			AddTab();
 	};
+	fSnippets->onInsert = [this](const std::string& sql) {
+		if (SqlTabView* tab = CurrentTab()) {
+			tab->Editor()->InsertAtCaret(sql);
+			tab->Editor()->MakeFocus();
+		} else
+			AddTab(sql);
+	};
+	fSnippets->onOpenInNewTab = [this](const std::string& sql) { AddTab(sql); };
 	fHistory->onInvoked = [this](const std::string& sql) {
 		SqlTabView* tab = CurrentTab() != nullptr ? CurrentTab() : AddTab();
 		tab->Editor()->AppendStatement(sql);
@@ -122,8 +133,11 @@ WorkspaceView::AttachedToWindow()
 			ShowDefinition(node);
 	};
 	fNavigator->onContextMenu = [this](const NavigatorNode* node, BPoint where) { ShowNavigatorMenu(node, where); };
-	fMainSplit->AddChild(fNavigator, 1);
-	fMainSplit->AddChild(fRightSplit, 4);
+	fSideTabs->AddTab(fNavigator, "Schemas", false);
+	fSideTabs->AddTab(fSnippets, "Snippets", false);
+	fSideTabs->SetExplicitMinSize(BSize(120, B_SIZE_UNSET));
+	fMainSplit->AddChild(fSideTabs, 2);
+	fMainSplit->AddChild(fRightSplit, 7);
 }
 
 
@@ -259,6 +273,9 @@ WorkspaceView::HandleCommand(BMessage* message)
 			return true;
 		case kMessageExplain:
 			tab->Explain();
+			return true;
+		case kMessageTips:
+			tab->Tips();
 			return true;
 		case kMessageCommit:
 			tab->Commit();

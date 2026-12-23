@@ -1,5 +1,6 @@
 #include "core/db/QueryTable.h"
 
+#include <algorithm>
 #include <charconv>
 
 #include "core/text/Ascii.h"
@@ -10,6 +11,14 @@ QueryTable::QueryTable(std::vector<std::string> columnNames)
 	:
 	fColumnNames(std::move(columnNames))
 {
+}
+
+
+bool
+QueryTable::HasColumn(std::string_view column) const
+{
+	return std::any_of(fColumnNames.begin(), fColumnNames.end(),
+		[&](const std::string& name) { return Ascii::EqualsIgnoreCase(name, column); });
 }
 
 

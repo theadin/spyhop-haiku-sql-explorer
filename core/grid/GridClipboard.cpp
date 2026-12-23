@@ -10,6 +10,19 @@ namespace spyhop::GridClipboard {
 
 namespace {
 
+constexpr std::string_view kCsvCharactersToQuote = ",\"\r\n";
+
+
+// Quotes inside a quoted field are doubled
+std::string
+QuoteField(const std::string& field, std::string_view charactersToQuote)
+{
+	if (field.find_first_of(charactersToQuote) == std::string::npos)
+		return field;
+	return "\"" + Ascii::ReplaceAll(field, "\"", "\"\"") + "\"";
+}
+
+
 // Collects fields and lines into one text. There is no line break after the last line.
 class TextBuilder {
 public:
@@ -17,7 +30,7 @@ public:
 		:
 		fSeparator(format == Format::Csv ? "," : "\t"),
 		fLineBreak(format == Format::Csv ? "\r\n" : "\n"),
-		fCharactersToQuote(format == Format::Csv ? ",\"\r\n" : "\t\"\r\n")
+		fCharactersToQuote(format == Format::Csv ? kCsvCharactersToQuote : "\t\"\r\n")
 	{
 	}
 
@@ -36,12 +49,7 @@ public:
 		if (fHasFields)
 			fText += fSeparator;
 		fHasFields = true;
-
-		// Quotes inside a quoted field are doubled
-		if (field.find_first_of(fCharactersToQuote) == std::string::npos)
-			fText += field;
-		else
-			fText += "\"" + Ascii::ReplaceAll(field, "\"", "\"\"") + "\"";
+		fText += QuoteField(field, fCharactersToQuote);
 	}
 
 	std::string Take() { return std::move(fText); }
@@ -105,6 +113,13 @@ BuildTable(int rowCount, int columnCount, const CellText& cellText, const Column
 	std::iota(rows.begin(), rows.end(), 0);
 	std::iota(columns.begin(), columns.end(), 0);
 	return Build(rows, columns, cellText, columnName, withHeaders, format);
+}
+
+
+std::string
+QuoteCsv(const std::string& field)
+{
+	return QuoteField(field, kCsvCharactersToQuote);
 }
 
 } // namespace spyhop::GridClipboard

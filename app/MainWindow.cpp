@@ -92,6 +92,7 @@ MainWindow::CreateMenuBar()
 	queryMenu->AddItem(new BMenuItem("Execute current statement", new BMessage(WorkspaceView::kMessageExecuteCurrent), B_RETURN));
 	queryMenu->AddItem(new BMenuItem("Stop", new BMessage(WorkspaceView::kMessageStop), '.'));
 	queryMenu->AddItem(new BMenuItem("Explain", new BMessage(WorkspaceView::kMessageExplain), 'E'));
+	queryMenu->AddItem(new BMenuItem("Tips", new BMessage(WorkspaceView::kMessageTips), 'I'));
 	queryMenu->AddSeparatorItem();
 	queryMenu->AddItem(new BMenuItem("Commit", new BMessage(WorkspaceView::kMessageCommit)));
 	queryMenu->AddItem(new BMenuItem("Roll back", new BMessage(WorkspaceView::kMessageRollback)));
@@ -124,7 +125,7 @@ MainWindow::MenusBeginning()
 	for (const uint32 what : { WorkspaceView::kMessageNewSqlTab, WorkspaceView::kMessageOpenFile,
 			WorkspaceView::kMessageSaveFile, WorkspaceView::kMessageSaveFileAs, WorkspaceView::kMessageCloseSqlTab,
 			WorkspaceView::kMessageExecuteAll, WorkspaceView::kMessageExecuteCurrent, WorkspaceView::kMessageStop,
-			WorkspaceView::kMessageExplain, WorkspaceView::kMessageToggleComment, WorkspaceView::kMessageDuplicateLine,
+			WorkspaceView::kMessageExplain, WorkspaceView::kMessageTips, WorkspaceView::kMessageToggleComment, WorkspaceView::kMessageDuplicateLine,
 			WorkspaceView::kMessageSuggest, WorkspaceView::kMessageFind, WorkspaceView::kMessageFindNext,
 			WorkspaceView::kMessageFindPrevious, WorkspaceView::kMessageFilterColumns }) {
 		if (BMenuItem* item = KeyMenuBar()->FindItem(what))

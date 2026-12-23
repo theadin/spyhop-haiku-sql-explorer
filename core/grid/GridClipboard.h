@@ -25,4 +25,7 @@ std::string BuildSelection(const GridSelection& selection, const CellText& cellT
 std::string BuildTable(int rowCount, int columnCount, const CellText& cellText, const ColumnName& columnName,
 	bool withHeaders, Format format);
 
+// One field of a CSV line, in quotes when it needs them
+std::string QuoteCsv(const std::string& field);
+
 } // namespace spyhop::GridClipboard

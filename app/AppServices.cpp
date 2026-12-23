@@ -36,6 +36,7 @@ AppServices::AppServices()
 	:
 	dataDirectory(FindDataDirectory()),
 	connections(dataDirectory),
+	snippets(dataDirectory),
 	settingsStore(dataDirectory),
 	settings(settingsStore.Load()),
 	sessions(dataDirectory),

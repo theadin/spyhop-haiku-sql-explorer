@@ -26,7 +26,9 @@
 #include "app/support/FindBar.h"
 #include "app/support/Question.h"
 #include "app/support/TabPanel.h"
+#include "app/support/TextPrompt.h"
 #include "app/support/ViewTools.h"
+#include "app/tips/TipsWindow.h"
 #include "app/workspace/ResultView.h"
 #include "app/workspace/SqlTextWindow.h"
 #include "core/db/DbError.h"
@@ -45,6 +47,8 @@ constexpr uint32 kMessageAll = 'sall';
 constexpr uint32 kMessageCurrent = 'scur';
 constexpr uint32 kMessageStop = 'sstp';
 constexpr uint32 kMessageExplain = 'sexp';
+constexpr uint32 kMessageTips = 'stip';
+constexpr uint32 kMessageExportTo = 'sxto';
 constexpr uint32 kMessageTick = 'stck';
 constexpr uint32 kMessageSchema = 'ssch';
 constexpr uint32 kMessageRowLimit = 'slim';
@@ -121,6 +125,8 @@ SqlTabView::SqlTabView(const std::shared_ptr<ServerConnection>& connection, cons
 	fExecuteCurrentButton = new BButton("current", "Execute current", new BMessage(kMessageCurrent));
 	fStopButton = new BButton("stop", "Stop", new BMessage(kMessageStop));
 	fExplainButton = new BButton("explain", "Explain", new BMessage(kMessageExplain));
+	fTipsButton = new BButton("tips", "Tips", new BMessage(kMessageTips));
+	fTipsButton->SetToolTip("Looks for ways to make the current statement faster. The statement is not run.");
 	fExecuteAllButton->SetToolTip("Runs the selected text, or the whole script");
 	fExecuteCurrentButton->SetToolTip("Runs the selected text, or the statement the caret is in");
 	fExplainButton->SetToolTip("Shows how the server would run the current statement");
@@ -173,6 +179,7 @@ SqlTabView::SqlTabView(const std::shared_ptr<ServerConnection>& connection, cons
 			.Add(fExecuteCurrentButton)
 			.Add(fStopButton)
 			.Add(fExplainButton)
+			.Add(fTipsButton)
 			.Add(fAutoCommitBox)
 			.AddGlue()
 			.Add(fSchemaField)
@@ -256,8 +263,8 @@ SqlTabView::AttachedToWindow()
 	BGroupView::AttachedToWindow();
 	if (fTasks == nullptr)
 		fTasks = std::make_shared<TaskQueue>(BMessenger(this));
-	for (BButton* button : { fExecuteAllButton, fExecuteCurrentButton, fStopButton, fExplainButton, fPendingButton,
-			fRollbackButton, fCommitButton }) {
+	for (BButton* button : { fExecuteAllButton, fExecuteCurrentButton, fStopButton, fExplainButton, fTipsButton,
+			fPendingButton, fRollbackButton, fCommitButton }) {
 		button->SetTarget(this);
 	}
 	fAutoCommitBox->SetTarget(this);
@@ -304,6 +311,9 @@ SqlTabView::MessageReceived(BMessage* message)
 		case kMessageExplain:
 			Explain();
 			break;
+		case kMessageTips:
+			Tips();
+			break;
 
 		case kMessageTick:
 			if (fIsRunning)
@@ -344,6 +354,19 @@ SqlTabView::MessageReceived(BMessage* message)
 			fCloseAfterSave = nullptr;
 			if (WriteFile(path.Path()) && close)
 				close();
+			break;
+		}
+
+		case kMessageExportTo: {
+			entry_ref directory;
+			const char* name = nullptr;
+			if (fExport == nullptr || message->FindRef("directory", &directory) != B_OK
+				|| message->FindString("name", &name) != B_OK) {
+				break;
+			}
+			BPath path(&directory);
+			path.Append(name);
+			ExportTo(path.Path(), std::exchange(fExport, nullptr));
 			break;
 		}
 
@@ -499,6 +522,38 @@ SqlTabView::Explain()
 		return;
 	}
 	RunQuery("EXPLAIN " + target->sql);
+}
+
+
+void
+SqlTabView::Tips()
+{
+	const std::optional<SqlRunTarget> target = SqlRunTarget::Find(fEditor->Text(), fEditor->Caret(),
+		fEditor->SelectionStart(), fEditor->SelectionEnd());
+	if (!target || IsBusy())
+		return;
+	if (const std::optional<std::string> reason = QueryTipAdvisor::CheckSupported(target->sql)) {
+		Question::Inform("Tips", *reason);
+		return;
+	}
+
+	// The session is asked for its schema, because a USE may have changed it
+	const auto tips = std::make_shared<std::vector<QueryTip>>();
+	Perform("Looking for tips…",
+		[tips, sql = target->sql](DbSession& session) {
+			MetadataService metadata(session);
+			*tips = QueryTipAdvisor::Analyze(sql, session.CurrentSchema(),
+				[&](const std::string& schema, const std::string& table) { return metadata.GetTuningInfo(schema, table); },
+				[&](const std::string& explainSql) { return ExplainPlan::FromTable(session.Query(explainSql)); });
+		},
+		[this, tips, sql = target->sql](const std::optional<SessionFailure>& failure) {
+			if (fWasStopped)
+				return;
+			if (failure)
+				Question::Warn("Tips", failure->message);
+			else
+				(new TipsWindow(Window(), sql, *tips))->Show();
+		});
 }
 
 
@@ -676,6 +731,7 @@ SqlTabView::ShowNewResults()
 	for (size_t i = fLiveResults.size(); i < resultSets.size(); i++) {
 		ResultView* view = new ResultView(resultSets[i], fStatements[fStatementIndex].text);
 		view->onApply = [this, view] { ApplyEdits(view); };
+		view->onExport = [this, view](ResultExporter::Format format) { ExportResult(view, format); };
 		const size_t number = fNewResultCount++;
 		fLiveResults.push_back(view);
 
@@ -863,6 +919,64 @@ SqlTabView::ShowResultMenu(int index, BPoint screenWhere)
 	} else if (chosen == close) {
 		fResults->onCloseRequested(index);
 	}
+}
+
+
+// #pragma mark - Export
+
+
+void
+SqlTabView::ExportResult(ResultView* view, ResultExporter::Format format)
+{
+	// What is on screen now, also when the result is replaced before the user has chosen a file
+	view->Grid()->EndEdit();
+	ResultExporter::Job job{ view->Grid()->Edits(), view->Grid()->DataRows(), format };
+	const char* name = format == ResultExporter::Format::Csv ? "result.csv"
+		: format == ResultExporter::Format::Json ? "result.json" : "result.sql";
+	if (format == ResultExporter::Format::Insert) {
+		const std::string& table = job.values.Plan().table;
+		const std::optional<std::string> answer = TextPrompt::Ask(Window(), "Export as INSERT Statements",
+			"Table name for the statements:", table.empty() ? "table_name" : table, "Continue");
+		if (!answer || answer->empty())
+			return;
+		job.table = *answer;
+	}
+	fExport = std::make_shared<const ResultExporter::Job>(std::move(job));
+
+	const BMessenger target(this);
+	BMessage message(kMessageExportTo);
+	fExportPanel = std::make_unique<BFilePanel>(B_SAVE_PANEL, const_cast<BMessenger*>(&target), nullptr, 0, false,
+		&message);
+	fExportPanel->SetSaveText(name);
+	fExportPanel->Show();
+}
+
+
+void
+SqlTabView::ExportTo(const std::string& path, std::shared_ptr<const ResultExporter::Job> job)
+{
+	if (!IsBusy())
+		SetStatus("Exporting…");
+	RunInBackground([this, queue = fTasks, path, job = std::move(job)] {
+		const std::optional<std::string> error = ResultExporter::WriteFile(path, *job);
+		if (!error) {
+			// Tell Tracker what kind of file it is
+			BNode node(path.c_str());
+			BNodeInfo(&node).SetType(job->format == ResultExporter::Format::Csv ? "text/csv"
+				: job->format == ResultExporter::Format::Json ? "application/json" : "text/plain");
+		}
+		const size_t rowCount = job->rows.size();
+		queue->Post([this, path, error, rowCount] {
+			const std::string action = "Export to " + path;
+			const std::string message
+				= error ? "The file could not be written: " + *error : NumberText::WithThousands(rowCount) + " row(s) exported.";
+			onOutput({ action, message, std::nullopt, error.has_value() });
+			if (!IsBusy())
+				SetStatus(error ? "" : NumberText::WithThousands(rowCount) + " row(s) exported to " + path);
+			if (error)
+				Question::Warn("Export", "\"" + path + "\" could not be written: " + *error);
+		});
+	});
 }
 
 
@@ -1139,6 +1253,7 @@ SqlTabView::Perform(const std::string& status, std::function<void(DbSession&)> j
 	fSession->Perform(fTasks, Settings(), NoteListener(), std::move(job),
 		[this, done = std::move(done)](const std::optional<SessionFailure>& failure) {
 			fIsPerforming = false;
+			fWasStopped = fIsStopping;
 			fIsStopping = false;
 			SetStatus("");
 			UpdateButtons();
@@ -1303,6 +1418,7 @@ SqlTabView::UpdateButtons()
 	fExecuteAllButton->SetEnabled(isIdle);
 	fExecuteCurrentButton->SetEnabled(isIdle);
 	fExplainButton->SetEnabled(isIdle);
+	fTipsButton->SetEnabled(isIdle);
 	fStopButton->SetEnabled((fIsRunning || fIsPerforming) && !fIsStopping);
 	fAutoCommitBox->SetEnabled(isIdle);
 	fPendingButton->SetEnabled(isIdle && fTransaction.HasPending());

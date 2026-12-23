@@ -61,6 +61,8 @@ public:
 	void SetComplete();
 
 	int DataRow(int row) const { return fOrder.empty() ? row : fOrder[row]; }
+	// The numbers of all rows in the result, in the order on screen
+	std::vector<int> DataRows() const;
 	CellValue Value(int row, int column) const { return fEdits.Cell(DataRow(row), DataColumn(column)); }
 
 	std::string DisplayText(int row, int column) const;

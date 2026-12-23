@@ -766,6 +766,16 @@ ResultGrid::SetComplete()
 }
 
 
+std::vector<int>
+ResultGrid::DataRows() const
+{
+	std::vector<int> rows(fEdits.RowCount());
+	for (size_t row = 0; row < rows.size(); row++)
+		rows[row] = DataRow(static_cast<int>(row));
+	return rows;
+}
+
+
 std::string
 ResultGrid::DisplayText(int row, int column) const
 {

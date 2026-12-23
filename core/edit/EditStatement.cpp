@@ -14,37 +14,6 @@ namespace spyhop {
 
 namespace {
 
-// True for "-12", "1.50" and "1e-7": text that can stand in SQL as a number
-bool
-IsNumberLiteral(std::string_view text)
-{
-	const auto skipDigits = [&] {
-		size_t count = 0;
-		while (count < text.size() && Ascii::IsDigit(text[count]))
-			count++;
-		text.remove_prefix(count);
-		return count;
-	};
-	if (text.starts_with('-') || text.starts_with('+'))
-		text.remove_prefix(1);
-	size_t digitCount = skipDigits();
-	if (text.starts_with('.')) {
-		text.remove_prefix(1);
-		digitCount += skipDigits();
-	}
-	if (digitCount == 0)
-		return false;
-	if (text.starts_with('e') || text.starts_with('E')) {
-		text.remove_prefix(1);
-		if (text.starts_with('-') || text.starts_with('+'))
-			text.remove_prefix(1);
-		if (skipDigits() == 0)
-			return false;
-	}
-	return text.empty();
-}
-
-
 // True when the text is a whole number of at most 64 bits
 bool
 IsInteger64(std::string_view text)
@@ -73,7 +42,7 @@ ToParameter(const CellValue& value, const ResultColumn& column)
 			// As text, '1' would be the byte 0x31
 			return { SqlParameter::Kind::Integer, GridCellText::ClipboardText(value, column) };
 		case ValueKind::Number:
-			if (column.typeName == "DECIMAL" && IsNumberLiteral(*value))
+			if (column.typeName == "DECIMAL" && SqlLiteral::IsNumber(*value))
 				return { SqlParameter::Kind::Decimal, std::string(*value) };
 			if (IsInteger64(*value))
 				return { SqlParameter::Kind::Integer, std::string(*value) };
@@ -82,21 +51,6 @@ ToParameter(const CellValue& value, const ResultColumn& column)
 			break;
 	}
 	return { SqlParameter::Kind::Text, std::string(*value) };
-}
-
-
-std::string
-ToLiteral(const CellValue& value, const ResultColumn& column)
-{
-	if (!value)
-		return "NULL";
-	if (column.kind == ValueKind::Binary)
-		return SqlLiteral::Binary(*value);
-	if (column.kind == ValueKind::Bit)
-		return SqlLiteral::Bits(*value);
-	if (column.kind == ValueKind::Number && IsNumberLiteral(*value))
-		return std::string(*value);
-	return SqlLiteral::Quote(*value);
 }
 
 
@@ -123,7 +77,7 @@ AddWhere(EditStatement& statement, const EditableResult& plan, const std::vector
 			throw std::logic_error("A primary key column does not belong to a table column.");
 		const std::string name = SqlIdentifier::Quote(*plan.targetColumns[index]);
 		statement.sql += separator + name + " = ?";
-		statement.previewSql += separator + name + " = " + ToLiteral(original[index], columns[index]);
+		statement.previewSql += separator + name + " = " + SqlLiteral::Value(original[index], columns[index]);
 		statement.parameters.push_back(ToParameter(original[index], columns[index]));
 		separator = " AND ";
 	}
@@ -156,7 +110,7 @@ Insert(const EditableResult& plan, const std::vector<ResultColumn>& columns, con
 		const std::string separator = names.empty() ? "" : ", ";
 		names += separator + SqlIdentifier::Quote(*plan.targetColumns[i]);
 		places += separator + "?";
-		literals += separator + ToLiteral(values[i], columns[i]);
+		literals += separator + SqlLiteral::Value(values[i], columns[i]);
 		statement.parameters.push_back(ToParameter(values[i], columns[i]));
 	}
 	const std::string start = "INSERT INTO " + SqlIdentifier::Qualified(plan.schema, plan.table) + " (" + names + ") VALUES (";
@@ -179,7 +133,7 @@ Update(const EditableResult& plan, const std::vector<ResultColumn>& columns, con
 			continue;
 		const std::string name = SqlIdentifier::Quote(*plan.targetColumns[i]);
 		statement.sql += separator + name + " = ?";
-		statement.previewSql += separator + name + " = " + ToLiteral(current[i], columns[i]);
+		statement.previewSql += separator + name + " = " + SqlLiteral::Value(current[i], columns[i]);
 		statement.parameters.push_back(ToParameter(current[i], columns[i]));
 		separator = ", ";
 	}

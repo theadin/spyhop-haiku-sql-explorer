@@ -70,6 +70,8 @@ sh tools/test-servers.sh stop    # remove those servers again
 - Editing results: `ResultEdits` holds the edits on top of the rows that were read, `EditStatements` turns them into SQL with parameters, and `EditRunner` runs them on the tab's own session, in a transaction or behind a savepoint. Edits of a result go through `ReviewWindow::Edit`.
 - `TransactionState` counts what waits for COMMIT, because no server reports it. Every statement the app runs on a tab's session has to be reported to it.
 - `ResultGrid` numbers rows and columns as they are on screen. `DataRow` and `DataColumn` give the numbers in the result, which differ when it is sorted or columns are hidden. What is remembered between runs uses the result's columns.
+- Export: `ResultExporter::Job` is a copy of the edits, so the file is written on another thread. Tips: `QueryTipAdvisor` is pure and gets its table information and EXPLAIN through functions.
+- `SnippetLibrary` calls its listeners on the main window's thread. A view that listens must remove itself in its destructor.
 - A dialog that can be resized gives `ModalWindow` its first size. Without one it is as small as its content allows.
 - Dialogs and questions wait for their answer (`ModalWindow::Go`, `Question::Ask`), and the window behind them handles nothing meanwhile.
 - Scintilla makes its fonts only once it is in a window, and crashes when it needed them earlier. `SqlEditor::AllAttached` takes care of that.

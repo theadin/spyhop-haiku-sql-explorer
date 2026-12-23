@@ -243,4 +243,42 @@ MetadataService::GetTableRowEstimate(const std::string& schema, const std::strin
 	return result.RowCount() == 1 ? result.Number(0, "TABLE_ROWS") : std::nullopt;
 }
 
+
+std::optional<TableTuningInfo>
+MetadataService::GetTuningInfo(const std::string& schema, const std::string& table)
+{
+	// The names come back as the server stores them
+	const QueryTable tables = fSource.Query(
+		"SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE, TABLE_ROWS, ROW_FORMAT "
+		"FROM information_schema.TABLES "
+		"WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?",
+		{ schema, table });
+	if (tables.RowCount() == 0)
+		return std::nullopt;
+	TableTuningInfo info;
+	info.schema = tables.Text(0, "TABLE_SCHEMA");
+	info.table = tables.Text(0, "TABLE_NAME");
+	info.isView = Ascii::ContainsIgnoreCase(tables.Text(0, "TABLE_TYPE"), "VIEW");
+	info.rowEstimate = tables.Number(0, "TABLE_ROWS");
+	info.rowFormat = tables.Value(0, "ROW_FORMAT");
+	info.columns = GetColumns(schema, table);
+
+	// One row for each column of each index. MySQL gives no column name for an expression.
+	const QueryTable parts = fSource.Query(
+		"SELECT INDEX_NAME, NON_UNIQUE, COLUMN_NAME, SUB_PART, INDEX_TYPE "
+		"FROM information_schema.STATISTICS "
+		"WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? "
+		"ORDER BY INDEX_NAME = 'PRIMARY' DESC, INDEX_NAME, SEQ_IN_INDEX",
+		{ schema, table });
+	for (int row = 0; row < parts.RowCount(); row++) {
+		const std::string name = parts.Text(row, "INDEX_NAME");
+		if (info.indexes.empty() || info.indexes.back().name != name) {
+			info.indexes.push_back({ name, parts.Number(row, "NON_UNIQUE") == 0,
+				Ascii::ToUpper(parts.Text(row, "INDEX_TYPE")), {} });
+		}
+		info.indexes.back().parts.push_back({ parts.Text(row, "COLUMN_NAME"), parts.Number(row, "SUB_PART") });
+	}
+	return info;
+}
+
 } // namespace spyhop

@@ -8,6 +8,7 @@
 #include <string>
 
 #include "core/edit/EditableResult.h"
+#include "core/export/ResultExporter.h"
 #include "core/model/ResultSet.h"
 #include "core/model/StatementResult.h"
 #include "core/text/TextSearch.h"
@@ -30,6 +31,9 @@ public:
 
 	// The user wants to save the edits
 	std::function<void()> onApply;
+
+	// The user wants the rows in a file
+	std::function<void(ResultExporter::Format format)> onExport;
 
 	// Shows the rows that arrived since the last call
 	void Update();
@@ -92,6 +96,7 @@ public:
 	void MessageReceived(BMessage* message) override;
 
 private:
+	void ShowExportMenu();
 	void UpdateSummary();
 	void UpdateFilter();
 	void CloseFind();
@@ -113,6 +118,7 @@ private:
 	BButton* fDiscardButton;
 	BButton* fApplyButton;
 	FindBar* fFindBar;
+	BButton* fExportButton;
 	BStringView* fSummaryView;
 	BTextControl* fFilterBox;
 	BCheckBox* fOnlyMatchingBox;

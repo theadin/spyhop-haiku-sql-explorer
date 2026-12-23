@@ -268,3 +268,11 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 - **Decided:** nesting deeper than 200 is not formatted. Regular expressions are POSIX ones and work on bytes.
 - **Not planned:** opening a result, output or history tab in a maximized window with a double click.
 - **Not tested:** real mouse and keyboard use.
+
+### 2026-12-23: Export, snippets and tips
+
+- **Built:** export of a result as CSV, JSON or INSERT, the Snippets tab with its dialog, and the Query Tips window.
+- **Tested from the Haiku PC on MySQL 8.0 and 8.4 and MariaDB 10.11 (without and with TLS) and 11.4:** all 29 window tests, 4 of them new, and all 21 database tests. The exported INSERT statements were loaded into a second table and gave the same rows.
+- **Decided:** an export includes edits that are not applied yet, because it writes what is on screen.
+- **Differs from the C# app:** the END of a CASE is not taken for a column name, so tips are not lost.
+- **Not tested:** the file panel and real mouse and keyboard use.

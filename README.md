@@ -48,6 +48,11 @@ A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB,
 - Every SQL tab starts in auto-commit mode. With "Auto-commit" off, changes wait until you press Commit or Roll back; the tab shows how many statements are waiting and can list them. START TRANSACTION in a script works the same way.
 - Closing a tab, a connection or the app asks first when something would be lost. After a lost connection the rest of a transaction is not run.
 
+**Export, snippets and tips**
+- "Export…" below a result writes all its rows and columns to a CSV, JSON or SQL file (INSERT statements), in the order on screen and with edits that are not applied yet.
+- The Snippets tab beside the schemas keeps SQL you use often, with a name and a tag. It is inserted at the caret or opened in a new tab, and never run by itself. All connections share the snippets.
+- "Tips" (Command+I) compares the current SELECT, UPDATE or DELETE with the tables' indexes and the server's execution plan, and suggests how to make it faster. The statement is not run, and suggested SQL is only shown and copied.
+
 Shortcuts use Haiku's Command key, which is Alt or Ctrl depending on your keymap.
 
 The table designer and the administration pages come later.

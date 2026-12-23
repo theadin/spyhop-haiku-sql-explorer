@@ -46,6 +46,7 @@ add_library(spyhop_core STATIC
 	core/edit/EditableResult.cpp
 	core/edit/ResultEdits.cpp
 	core/edit/TransactionState.cpp
+	core/export/ResultExporter.cpp
 	core/grid/ColumnFilter.cpp
 	core/grid/GridCellText.cpp
 	core/grid/GridClipboard.cpp
@@ -80,12 +81,16 @@ add_library(spyhop_core STATIC
 	core/store/SchemaCacheStore.cpp
 	core/store/SessionStore.cpp
 	core/store/SettingsStore.cpp
+	core/store/SnippetLibrary.cpp
 	core/store/TextFile.cpp
 	core/text/ByteSize.cpp
 	core/text/NumberText.cpp
 	core/text/TextFind.cpp
 	core/text/TextSearch.cpp
 	core/text/UtcTime.cpp
+	core/tips/ExplainPlan.cpp
+	core/tips/QueryShape.cpp
+	core/tips/QueryTipAdvisor.cpp
 	core/viewer/CellTextAnalysis.cpp
 	core/viewer/CsvText.cpp
 	core/viewer/HexDump.cpp
@@ -107,6 +112,7 @@ add_executable(core_tests
 	tests/core/main.cpp
 	tests/core/ByteSizeTests.cpp
 	tests/core/EditTests.cpp
+	tests/core/ExportTests.cpp
 	tests/core/FindTests.cpp
 	tests/core/GridCellTextTests.cpp
 	tests/core/GridLayoutTests.cpp
@@ -117,9 +123,12 @@ add_executable(core_tests
 	tests/core/NavigatorTreeTests.cpp
 	tests/core/QueryExecutorTests.cpp
 	tests/core/QueryRunTests.cpp
+	tests/core/QueryShapeTests.cpp
+	tests/core/QueryTipTests.cpp
 	tests/core/SchemaCompletionCacheTests.cpp
 	tests/core/SelectAnalyzerTests.cpp
 	tests/core/ServerVersionTests.cpp
+	tests/core/SnippetTests.cpp
 	tests/core/SqlCompletionContextTests.cpp
 	tests/core/SqlCompletionTests.cpp
 	tests/core/SqlLimitTests.cpp
@@ -182,6 +191,8 @@ if(HAIKU AND TARGET spyhop_db)
 		app/grid/CellEditor.cpp
 		app/grid/ResultGrid.cpp
 		app/home/HomeView.cpp
+		app/snippets/SnippetWindow.cpp
+		app/snippets/SnippetsView.cpp
 		app/support/ClipboardText.cpp
 		app/support/Colours.cpp
 		app/support/ContextMenuFilter.cpp
@@ -193,6 +204,7 @@ if(HAIKU AND TARGET spyhop_db)
 		app/support/TaskQueue.cpp
 		app/support/TextPrompt.cpp
 		app/support/Worker.cpp
+		app/tips/TipsWindow.cpp
 		app/viewer/PictureView.cpp
 		app/viewer/ValueView.cpp
 		app/viewer/ValueWindow.cpp
@@ -219,6 +231,7 @@ if(HAIKU AND TARGET spyhop_db)
 		tests/app/EditTests.cpp
 		tests/app/HomeTests.cpp
 		tests/app/TestApp.cpp
+		tests/app/ToolTests.cpp
 		tests/app/ViewerTests.cpp
 		tests/app/WindowPicture.cpp
 		tests/app/WorkspaceTests.cpp

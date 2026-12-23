@@ -58,6 +58,9 @@ public:
 	// About how many rows a table has. For InnoDB this can be far off. Empty for a view and for a table that does not exist.
 	std::optional<int64_t> GetTableRowEstimate(const std::string& schema, const std::string& table);
 
+	// The columns and indexes of a table. Empty when it does not exist.
+	std::optional<TableTuningInfo> GetTuningInfo(const std::string& schema, const std::string& table);
+
 private:
 	QuerySource& fSource;
 };

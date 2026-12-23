@@ -19,6 +19,9 @@ public:
 	void AddRow(Row row) { fRows.push_back(std::move(row)); }
 	int RowCount() const { return static_cast<int>(fRows.size()); }
 
+	// False for a column this server does not have
+	bool HasColumn(std::string_view column) const;
+
 	// The value, or empty when it is NULL or the server did not return such a column. Letter case of the name does not
 	// matter.
 	std::optional<std::string> Value(int row, std::string_view column) const;

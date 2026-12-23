@@ -3,6 +3,8 @@
 #include <Button.h>
 #include <CheckBox.h>
 #include <LayoutBuilder.h>
+#include <MenuItem.h>
+#include <PopUpMenu.h>
 #include <StringView.h>
 #include <TextControl.h>
 #include <Window.h>
@@ -29,6 +31,7 @@ constexpr uint32 kMessageApply = 'rapp';
 constexpr uint32 kMessageFilter = 'rflt';
 constexpr uint32 kMessagePreviousColumn = 'rprv';
 constexpr uint32 kMessageNextColumn = 'rnxt';
+constexpr uint32 kMessageExport = 'rexp';
 
 } // namespace
 
@@ -46,6 +49,7 @@ ResultView::ResultView(const std::shared_ptr<ResultSet>& result, const std::stri
 	fDiscardButton(new BButton("discard", "Discard", new BMessage(kMessageDiscard))),
 	fApplyButton(new BButton("apply", "Apply changes…", new BMessage(kMessageApply))),
 	fFindBar(new FindBar()),
+	fExportButton(new BButton("export", "Export…", new BMessage(kMessageExport))),
 	fSummaryView(new BStringView("summary", "")),
 	fFilterBox(new BTextControl("column filter", "Columns:", "", nullptr)),
 	fOnlyMatchingBox(new BCheckBox("only matching", "Only matching", new BMessage(kMessageFilter))),
@@ -59,6 +63,8 @@ ResultView::ResultView(const std::shared_ptr<ResultSet>& result, const std::stri
 	fFilterBox->SetToolTip("Part of a column name. Several parts with commas or blanks between them find any of them.");
 	fOnlyMatchingBox->SetValue(B_CONTROL_ON);
 	fOnlyMatchingBox->SetToolTip("On: other columns are hidden. Off: they stay, and Enter goes to the next column that matches.");
+	fExportButton->SetToolTip("Writes all rows and columns to a file");
+	fExportButton->SetEnabled(false);
 	fSummaryView->SetExplicitMinSize(BSize(60, B_SIZE_UNSET));
 	fSummaryView->SetExplicitMaxSize(BSize(B_SIZE_UNLIMITED, B_SIZE_UNSET));
 	fSummaryView->SetTruncation(B_TRUNCATE_END);
@@ -85,6 +91,7 @@ ResultView::ResultView(const std::shared_ptr<ResultSet>& result, const std::stri
 			.Add(fNextColumnButton)
 			.Add(fFilterBox)
 			.Add(fOnlyMatchingBox)
+			.Add(fExportButton)
 		.End();
 	fEditButtons->Hide();
 	fFindBar->Hide();
@@ -114,7 +121,7 @@ ResultView::AttachedToWindow()
 	BGroupView::AttachedToWindow();
 	for (BButton* button : { fAddButton, fDeleteButton, fDiscardButton, fApplyButton })
 		button->SetTarget(this);
-	for (BButton* button : { fPreviousColumnButton, fNextColumnButton })
+	for (BButton* button : { fPreviousColumnButton, fNextColumnButton, fExportButton })
 		button->SetTarget(this);
 	fFilterBox->SetTarget(this);
 	fOnlyMatchingBox->SetTarget(this);
@@ -168,6 +175,9 @@ ResultView::MessageReceived(BMessage* message)
 			fGrid->EndEdit();
 			if (PendingCount() > 0 && onApply)
 				onApply();
+			break;
+		case kMessageExport:
+			ShowExportMenu();
 			break;
 		default:
 			BGroupView::MessageReceived(message);
@@ -333,6 +343,19 @@ ResultView::ShowValue(int row, int column)
 
 
 void
+ResultView::ShowExportMenu()
+{
+	BPopUpMenu menu("export", false, false);
+	menu.AddItem(new BMenuItem("CSV…", nullptr));
+	menu.AddItem(new BMenuItem("JSON…", nullptr));
+	menu.AddItem(new BMenuItem("INSERT statements…", nullptr));
+	const BMenuItem* chosen = menu.Go(fExportButton->ConvertToScreen(fExportButton->Bounds().LeftBottom()));
+	if (chosen != nullptr && onExport)
+		onExport(static_cast<ResultExporter::Format>(menu.IndexOf(const_cast<BMenuItem*>(chosen))));
+}
+
+
+void
 ResultView::Update()
 {
 	fGrid->Update();
@@ -353,6 +376,7 @@ ResultView::Finish(const StatementResult& result)
 	}
 	fTimes = times;
 	fGrid->SetComplete();
+	fExportButton->SetEnabled(true);
 	UpdateSummary();
 }
 

@@ -1,5 +1,7 @@
 #include "core/sql/SqlLiteral.h"
 
+#include "core/text/Ascii.h"
+
 namespace spyhop::SqlLiteral {
 
 std::string
@@ -56,6 +58,51 @@ Bits(std::string_view bytes)
 		}
 	}
 	return "b'" + (digits.empty() ? "0" : digits) + "'";
+}
+
+
+bool
+IsNumber(std::string_view text)
+{
+	const auto skipDigits = [&] {
+		size_t count = 0;
+		while (count < text.size() && Ascii::IsDigit(text[count]))
+			count++;
+		text.remove_prefix(count);
+		return count;
+	};
+	if (text.starts_with('-') || text.starts_with('+'))
+		text.remove_prefix(1);
+	size_t digitCount = skipDigits();
+	if (text.starts_with('.')) {
+		text.remove_prefix(1);
+		digitCount += skipDigits();
+	}
+	if (digitCount == 0)
+		return false;
+	if (text.starts_with('e') || text.starts_with('E')) {
+		text.remove_prefix(1);
+		if (text.starts_with('-') || text.starts_with('+'))
+			text.remove_prefix(1);
+		if (skipDigits() == 0)
+			return false;
+	}
+	return text.empty();
+}
+
+
+std::string
+Value(const CellValue& value, const ResultColumn& column)
+{
+	if (!value)
+		return "NULL";
+	if (column.kind == ValueKind::Binary)
+		return Binary(*value);
+	if (column.kind == ValueKind::Bit)
+		return Bits(*value);
+	if (column.kind == ValueKind::Number && IsNumber(*value))
+		return std::string(*value);
+	return Quote(*value);
 }
 
 

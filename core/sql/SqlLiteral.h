@@ -3,6 +3,8 @@
 #include <string>
 #include <string_view>
 
+#include "core/model/ResultColumn.h"
+
 // Turns values into SQL literal text. Used only where a statement has to be produced as text (a preview, an export);
 // normal queries send their values as parameters.
 //
@@ -18,6 +20,12 @@ std::string Binary(std::string_view bytes);
 
 // b'101' for the value of a BIT column, given as the bytes the server sends (highest byte first)
 std::string Bits(std::string_view bytes);
+
+// True for "-12", "1.50" and "1e-7": text that can stand in SQL as a number
+bool IsNumber(std::string_view text);
+
+// The value of a result cell: NULL, a number, bytes, or 'text'
+std::string Value(const CellValue& value, const ResultColumn& column);
 
 // 'user'@'host' as used by CREATE USER and GRANT
 std::string Account(std::string_view userName, std::string_view host);

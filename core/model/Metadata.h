@@ -71,6 +71,38 @@ struct ColumnSummary {
 };
 
 
+// An index of a table
+struct IndexDetail {
+	struct Part {
+		// Empty when the index is on an expression
+		std::string column;
+		// Set when only the beginning of a text is indexed
+		std::optional<int64_t> prefixLength = std::nullopt;
+
+		bool IsExpression() const { return column.empty(); }
+	};
+
+	std::string name;
+	bool isUnique = false;
+	// BTREE, HASH, FULLTEXT, SPATIAL or RTREE
+	std::string type;
+	std::vector<Part> parts;
+};
+
+
+// What decides how fast a table can be searched
+struct TableTuningInfo {
+	std::string schema;
+	std::string table;
+	bool isView = false;
+	std::optional<int64_t> rowEstimate;
+	// "Dynamic", "Compact", ...
+	std::optional<std::string> rowFormat;
+	std::vector<ColumnSummary> columns;
+	std::vector<IndexDetail> indexes;
+};
+
+
 // A table and one of its columns, used to feed autocomplete
 struct TableColumnName {
 	std::string tableName;
