@@ -35,6 +35,7 @@ The C# project's `CLAUDE.md` lists the differences already known.
 - `app/` - the Haiku app: windows, views, resources. Haiku only.
 - `tests/core/` - unit tests of `core/` with doctest. Every new source file has to be added to `CMakeLists.txt`.
 - `tests/db/` - tests against real servers (target `db_tests`, not part of ctest).
+- `tests/app/` - tests of the real windows against real servers (target `app_tests`, not part of ctest). Questions are answered by the test through `Question::SetResponder` and `ReviewWindow::SetResponder`; `SPYHOP_DATA_DIRECTORY` keeps the user's own files out of it.
 - `spikes/` - the Phase 0 test programs (`dbprobe`, `editorprobe`). They are not part of the app.
 - `third_party/` - unchanged copies of doctest and nlohmann/json.
 - `tools/` - scripts that build and take screenshots on the Haiku PC.
@@ -48,6 +49,7 @@ sh tools/sync-build.sh           # copy, build, run the core tests (does not sta
 sh tools/shot.sh FILE.png        # screenshot of the Haiku screen
 sh tools/test-servers.sh start ADDRESS   # temporary MySQL and MariaDB servers in Docker (ask first)
 sh tools/db-tests.sh             # run the database tests against them, on the Haiku PC
+sh tools/app-tests.sh "" FOLDER  # run the window tests, and save pictures of the windows in FOLDER
 sh tools/test-servers.sh stop    # remove those servers again
 ```
 
@@ -62,6 +64,9 @@ sh tools/test-servers.sh stop    # remove those servers again
 - Comment each block of code, saying what it does. Prefer readable code to short code.
 - Style: tabs, about 110 characters per line, return type on its own line in `.cpp` files, `f` prefix for member variables, `k` prefix for constants (Haiku's style), namespace `spyhop`.
 - Threading: a database connection is only ever used from its own worker thread. Windows get results as messages.
+- The app: `ServerConnection` reads metadata on its own thread (`Ask`), `TabSession` runs the statements of one SQL tab, and `TaskQueue` brings results back to the window's thread. Changes the app makes itself go through `ReviewWindow` and then `ServerConnection::RunChanges`, which never repeats a statement.
+- Dialogs and questions wait for their answer (`ModalWindow::Go`, `Question::Ask`), and the window behind them handles nothing meanwhile.
+- Scintilla makes its fonts only once it is in a window, and crashes when it needed them earlier. `SqlEditor::AllAttached` takes care of that.
 - Text in `core/` is UTF-8 and offsets are bytes, as in Scintilla. Values of a result stay the text the server sent; `ValueKind` says how to show and sort them.
 - `DbSession::RequestStop` waits for the server: never call it on a window's thread. An idle session needs `Ping` about once a minute, because Haiku has no TCP keepalive setting.
 - Shortcuts use Haiku's command key, so they follow the user's keymap (Alt or Ctrl).

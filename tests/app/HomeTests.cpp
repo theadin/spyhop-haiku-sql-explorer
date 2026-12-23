@@ -82,7 +82,7 @@ TEST_CASE("Home: a connection is created, tested, changed and deleted")
 	CHECK(WaitUntil(dialog, [&] { return StatusOf(dialog).starts_with("Connected to M"); }));
 	REQUIRE(dialog->Lock());
 	if (const char* folder = std::getenv("SPYHOP_TEST_SHOTS"))
-		CHECK(SaveViewPicture(dialog->ChildAt(0), std::string(folder) + "/dialog.png"));
+		CHECK(SaveDialogPicture(dialog, std::string(folder) + "/dialog.png"));
 	Press(dialog, "ok");
 	dialog->Unlock();
 	opener.join();

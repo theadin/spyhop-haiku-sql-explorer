@@ -37,6 +37,16 @@ DrawTree(BView* view)
 		view->DrawAfterChildren(view->Bounds());
 }
 
+
+// Writes the file, and becomes the owner of the bitmap
+bool
+WritePng(BBitmap* bitmap, const std::string& path)
+{
+	BBitmapStream stream(bitmap);
+	BFile file(path.c_str(), B_WRITE_ONLY | B_CREATE_FILE | B_ERASE_FILE);
+	return BTranslatorRoster::Default()->Translate(&stream, nullptr, nullptr, &file, B_PNG_FORMAT) == B_OK;
+}
+
 } // namespace
 
 
@@ -69,8 +79,38 @@ SaveViewPicture(BView* view, const std::string& path)
 	else
 		window->AddChild(view);
 
-	// Write the file. The stream owns the bitmap from here on.
-	BBitmapStream stream(bitmap);
-	BFile file(path.c_str(), B_WRITE_ONLY | B_CREATE_FILE | B_ERASE_FILE);
-	return BTranslatorRoster::Default()->Translate(&stream, nullptr, nullptr, &file, B_PNG_FORMAT) == B_OK;
+	return WritePng(bitmap, path);
+}
+
+
+bool
+SaveDialogPicture(BWindow* window, const std::string& path)
+{
+	BBitmap* bitmap = new BBitmap(window->Bounds(), B_BITMAP_ACCEPTS_VIEWS, B_RGB32);
+	if (bitmap->InitCheck() != B_OK || !bitmap->Lock()) {
+		delete bitmap;
+		return false;
+	}
+
+	// The background first, and then each view at its place
+	BView* background = new BView(window->Bounds(), "background", B_FOLLOW_NONE, B_WILL_DRAW);
+	background->SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
+	bitmap->AddChild(background);
+	while (BView* view = window->ChildAt(0)) {
+		const BRect frame = view->Frame();
+		view->RemoveSelf();
+		background->AddChild(view);
+		view->MoveTo(frame.LeftTop());
+		view->ResizeTo(frame.Width(), frame.Height());
+	}
+	DrawTree(background);
+	background->Sync();
+
+	// The views go back, so the dialog still finds its fields
+	while (BView* view = background->ChildAt(0)) {
+		view->RemoveSelf();
+		window->AddChild(view);
+	}
+	bitmap->Unlock();
+	return WritePng(bitmap, path);
 }

@@ -236,3 +236,12 @@ The safety rule holds from the first of these: generated SQL that changes anythi
   - Haiku has no TCP keepalive settings, so the worker has to call `DbSession::Ping` about once a minute (Phase 3).
 - Passwords in the Haiku key store are Phase 3, because that needs Haiku headers.
 - `tools/sync-build.sh` now copies changed files only, so an unchanged file is no longer compiled again when the clocks differ.
+
+### 2026-12-23: Phase 3, the screens
+- Written: connection list and dialog, key store passwords, workspace with navigator, SQL tabs, editor, results grid, output, history, saved tabs, drop/truncate/create schema with a review window.
+- **Tested from the Haiku PC on MySQL 8.0, MySQL 8.4, MariaDB 10.11 (without and with TLS) and MariaDB 11.4:** 12 window tests (`tools/app-tests.sh`) and 15 database tests (`tools/db-tests.sh`), all passed. Unit tests: all passed.
+- Bugs the window tests found, now fixed: a crash in Scintilla when text is inserted before the editor was drawn; the "no connections yet" hint staying after one was added.
+- MariaDB 11.4's self-made certificate is accepted by the verifying SSL modes, because the server proves itself with the password. The README says so. A login without a password was not tried.
+- The pictures of the tests are drawn in memory (`tests/app/WindowPicture`), because the Haiku PC's screen saver covers the screen.
+- **Not tested:** saved passwords in the key store (Haiku may ask the user for permission), and everything that needs a real mouse or keyboard: typing, dragging, menus, file panels, Command+Space. Also not: MySQL 5.7, a trusted certificate, a connection that was idle for long.
+- The user allowed starting the app, temporary test servers and local commits without asking until all phases are done, and wants all phases one after another.

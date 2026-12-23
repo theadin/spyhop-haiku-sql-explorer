@@ -301,8 +301,7 @@ HomeView::FillList(int selectedIndex)
 		fList->AddRow(row);
 	}
 	Select(selectedIndex);
-	if (fProfiles.empty())
-		SetStatus("There are no connections yet. Press \"New…\" to add one.");
+	SetStatus(fProfiles.empty() ? "There are no connections yet. Press \"New…\" to add one." : "");
 }
 
 
