@@ -1,0 +1,159 @@
+# Spyhop - SQL Explorer for Haiku
+#
+# Targets:
+#   spyhop_core  portable logic, no Haiku headers (builds on Haiku and on Linux)
+#   core_tests   unit tests of spyhop_core (run them with ctest)
+#   spyhop_db    the database connection (needs MariaDB Connector/C)
+#   db_tests     tests of spyhop_db against a real server (run them with tools/db-tests.sh)
+#   Spyhop       the app itself (Haiku only)
+
+cmake_minimum_required(VERSION 3.20)
+project(Spyhop VERSION 0.1.0 LANGUAGES CXX)
+
+# C++20 without compiler-specific extensions
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Optimised build with debug symbols, unless the caller asks for something else
+if(NOT CMAKE_BUILD_TYPE)
+	set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+
+# Warnings for our own code. Third-party headers are included as SYSTEM, so they stay quiet.
+add_library(spyhop_warnings INTERFACE)
+target_compile_options(spyhop_warnings INTERFACE -Wall -Wextra)
+
+
+# ---- Portable core ----
+
+add_library(spyhop_core STATIC
+	core/completion/JoinSuggesters.cpp
+	core/completion/SchemaCompletionCache.cpp
+	core/completion/SqlCompletion.cpp
+	core/db/ExpectedRows.cpp
+	core/db/MetadataService.cpp
+	core/db/QueryExecutor.cpp
+	core/db/QueryProgressText.cpp
+	core/db/QueryRunMonitor.cpp
+	core/db/QueryTable.cpp
+	core/db/ServerVersion.cpp
+	core/grid/GridCellText.cpp
+	core/grid/GridClipboard.cpp
+	core/grid/GridColumnSizer.cpp
+	core/grid/GridLayout.cpp
+	core/grid/GridSelection.cpp
+	core/model/ConnectionProfile.cpp
+	core/model/NameFilter.cpp
+	core/model/ResultSet.cpp
+	core/sql/JoinContextParser.cpp
+	core/sql/ScriptTableReferences.cpp
+	core/sql/SqlCompletionContext.cpp
+	core/sql/SqlIdentifier.cpp
+	core/sql/SqlKeywords.cpp
+	core/sql/SqlLimit.cpp
+	core/sql/SqlLineCommenter.cpp
+	core/sql/SqlLiteral.cpp
+	core/sql/SqlStatementSplitter.cpp
+	core/sql/SqlTableNameLocator.cpp
+	core/sql/SqlTokenizer.cpp
+	core/store/ConnectionStore.cpp
+	core/store/JsonFile.cpp
+	core/store/QueryHistoryStore.cpp
+	core/store/SchemaCacheStore.cpp
+	core/store/SessionStore.cpp
+	core/store/SettingsStore.cpp
+	core/text/ByteSize.cpp
+	core/text/NumberText.cpp
+	core/text/UtcTime.cpp
+)
+target_include_directories(spyhop_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(spyhop_core SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+target_compile_definitions(spyhop_core PUBLIC SPYHOP_VERSION="${PROJECT_VERSION}")
+target_link_libraries(spyhop_core PRIVATE spyhop_warnings)
+
+
+# ---- Unit tests of the core ----
+
+enable_testing()
+add_executable(core_tests
+	tests/core/main.cpp
+	tests/core/ByteSizeTests.cpp
+	tests/core/GridCellTextTests.cpp
+	tests/core/GridLayoutTests.cpp
+	tests/core/GridSelectionTests.cpp
+	tests/core/JoinSuggesterTests.cpp
+	tests/core/MetadataServiceTests.cpp
+	tests/core/NameFilterTests.cpp
+	tests/core/QueryExecutorTests.cpp
+	tests/core/QueryRunTests.cpp
+	tests/core/SchemaCompletionCacheTests.cpp
+	tests/core/ServerVersionTests.cpp
+	tests/core/SqlCompletionContextTests.cpp
+	tests/core/SqlCompletionTests.cpp
+	tests/core/SqlLimitTests.cpp
+	tests/core/SqlLineCommenterTests.cpp
+	tests/core/SqlLiteralTests.cpp
+	tests/core/SqlStatementSplitterTests.cpp
+	tests/core/SqlTableNameLocatorTests.cpp
+	tests/core/StoreTests.cpp
+	tests/core/TableReferenceTests.cpp
+	tests/core/TextTests.cpp
+)
+target_link_libraries(core_tests PRIVATE spyhop_core spyhop_warnings)
+add_test(NAME core_tests COMMAND core_tests)
+
+
+# ---- Database connection ----
+
+# The client files of the "mariadb" and "mariadb_devel" packages, unpacked into a folder of their own. They are not
+# installed, because that would also set up a database server.
+set(SPYHOP_MARIADB "$ENV{HOME}/spyhop-sdk/mariadb" CACHE PATH "Folder with the MariaDB Connector/C files")
+
+if(EXISTS ${SPYHOP_MARIADB}/develop/headers/mysql.h)
+	add_library(spyhop_db STATIC
+		core/db/DbSession.cpp
+		core/db/FieldDescription.cpp
+	)
+	target_include_directories(spyhop_db SYSTEM PRIVATE ${SPYHOP_MARIADB}/develop/headers)
+	target_link_libraries(spyhop_db PUBLIC spyhop_core PRIVATE spyhop_warnings ${SPYHOP_MARIADB}/lib/libmariadb.so.3)
+
+	# Not part of ctest: it needs a server
+	add_executable(db_tests
+		tests/db/main.cpp
+		tests/db/DbSessionTests.cpp
+	)
+	target_compile_definitions(db_tests PRIVATE SPYHOP_PLUGIN_DIRECTORY="${SPYHOP_MARIADB}/lib/mysql/plugin")
+	target_link_libraries(db_tests PRIVATE spyhop_db spyhop_warnings)
+else()
+	message(STATUS "MariaDB Connector/C not found in ${SPYHOP_MARIADB}: building without the database connection")
+endif()
+
+
+# ---- The app (Haiku only) ----
+
+if(HAIKU)
+	add_executable(Spyhop
+		app/main.cpp
+		app/MainWindow.cpp
+		app/SpyhopApp.cpp
+	)
+	target_link_libraries(Spyhop PRIVATE spyhop_core spyhop_warnings be)
+
+	# Fill the version number into the resource file, compile it, attach it to the program,
+	# and let Haiku register the file type and signature
+	configure_file(app/Spyhop.rdef.in ${CMAKE_CURRENT_BINARY_DIR}/Spyhop.rdef @ONLY)
+	add_custom_command(
+		OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/Spyhop.rsrc
+		COMMAND rc -o ${CMAKE_CURRENT_BINARY_DIR}/Spyhop.rsrc ${CMAKE_CURRENT_BINARY_DIR}/Spyhop.rdef
+		DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/Spyhop.rdef
+		COMMENT "Compiling the app resources"
+		VERBATIM)
+	target_sources(Spyhop PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/Spyhop.rsrc)
+	set_property(TARGET Spyhop APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/Spyhop.rsrc)
+	add_custom_command(TARGET Spyhop POST_BUILD
+		COMMAND xres -o $<TARGET_FILE:Spyhop> ${CMAKE_CURRENT_BINARY_DIR}/Spyhop.rsrc
+		COMMAND mimeset -f $<TARGET_FILE:Spyhop>
+		COMMENT "Adding the resources to Spyhop"
+		VERBATIM)
+endif()

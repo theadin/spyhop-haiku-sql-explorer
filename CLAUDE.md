@@ -1,0 +1,68 @@
+# Spyhop - SQL Explorer for Haiku
+
+A native Haiku desktop client for MySQL and MariaDB, written in C++20. It is a rewrite of the C# app in `C:\x\mysql_explorer`, which stays the reference:
+its `README.md` is the feature spec, `src/MySqlExplorer.Core` holds the logic to translate, and `tests/MySqlExplorer.Tests` holds the test cases to port.
+`Claude_Plan.md` has the plan, the phases and what has been verified so far.
+
+**Naming:** the user sees "Spyhop - SQL Explorer" (`AppInfo::kDisplayName`). The program is `Spyhop`, the signature is `application/x-vnd.Spyhop-SQLExplorer`
+(in `core/AppInfo.h` and `app/Spyhop.rdef.in`; keep them in step). The version number is set only in `CMakeLists.txt`.
+
+## Golden rule: everything must work on both MySQL and MariaDB
+
+1. **Do not assume MySQL behavior.** Before writing SQL or code that reads a server response, think about whether MariaDB accepts the same syntax and returns the
+   same shape. If you are not sure, say so instead of guessing, and mark it "unconfirmed on MariaDB".
+2. **Prefer SQL that both servers accept.** When they differ, branch explicitly with `IsMariaDbVersion` (`core/db/ServerVersion.h`) and test each side.
+3. **Read results by column name, not by position.** Tolerate columns a server does not return, and `NULL` where the other server has `''`.
+4. **Versions differ too** (MySQL 5.7 / 8.0 / 8.4, MariaDB 10.x / 11.x). Do not depend on a recent feature without a fallback.
+5. **Say what was verified**, and against which real server. Do not claim support that was not tested.
+
+The C# project's `CLAUDE.md` lists the differences already known.
+
+## Safety rules
+
+- Anything that changes data, schema, privileges or server settings, and that the app generated, is shown as SQL in a review window first and only runs after the user
+  confirms. Values are sent as parameters, identifiers are quoted, and passwords are hidden in the review text.
+- **TLS:** with certificate checking off, Connector/C silently connects unencrypted when the server has no TLS, even with `MYSQL_OPT_SSL_ENFORCE`. `DbSession`
+  therefore checks `mysql_get_ssl_cipher()` after connecting and refuses the connection when the user required SSL. Keep that check and its test, and open every
+  connection through `DbSession`.
+- Passwords go into the Haiku key store only, never into a JSON file, a log or a command line.
+
+## Layout
+
+- `core/` - portable logic, plain C++ and the standard library. **No Haiku headers here**, so it can be tested anywhere. New logic goes here, not in `app/`.
+  Only `DbSession` and `FieldDescription` (CMake target `spyhop_db`) use Connector/C; the rest reaches the server through `QuerySource` and `StatementConnection`,
+  which the tests replace with fakes.
+- `app/` - the Haiku app: windows, views, resources. Haiku only.
+- `tests/core/` - unit tests of `core/` with doctest. Every new source file has to be added to `CMakeLists.txt`.
+- `tests/db/` - tests against real servers (target `db_tests`, not part of ctest).
+- `spikes/` - the Phase 0 test programs (`dbprobe`, `editorprobe`). They are not part of the app.
+- `third_party/` - unchanged copies of doctest and nlohmann/json.
+- `tools/` - scripts that build and take screenshots on the Haiku PC.
+
+## Building and testing
+
+Everything is built on a real Haiku PC over SSH. Its login is in `tools/haiku.local.env` (not in git). From Git Bash:
+
+```bash
+sh tools/sync-build.sh           # copy, build, run the core tests (does not start the app)
+sh tools/shot.sh FILE.png        # screenshot of the Haiku screen
+sh tools/test-servers.sh start ADDRESS   # temporary MySQL and MariaDB servers in Docker (ask first)
+sh tools/db-tests.sh             # run the database tests against them, on the Haiku PC
+sh tools/test-servers.sh stop    # remove those servers again
+```
+
+- The copy on the Haiku PC (`~/src/spyhop_haiku`) is updated on every run. Edit files here only. The build output is in `~/build/spyhop_haiku`.
+- `haiku_devel` has to be the same build as the installed Haiku. After a Haiku update, missing system headers (`time.h`) mean it has to be updated too.
+- Do not install the `mariadb` package there: it sets up a database server that starts at every boot. The client library is unpacked in `~/spyhop-sdk/mariadb`.
+- `LIBRARY_PATH` replaces Haiku's default library folders when it is not set yet, so include `%A/lib:/boot/system/lib`.
+- **Ask the user before** starting the app or a test program, starting database containers, downloading a file, or installing a package.
+
+## Conventions
+
+- Comment each block of code, saying what it does. Prefer readable code to short code.
+- Style: tabs, about 110 characters per line, return type on its own line in `.cpp` files, `f` prefix for member variables, `k` prefix for constants (Haiku's style), namespace `spyhop`.
+- Threading: a database connection is only ever used from its own worker thread. Windows get results as messages.
+- Text in `core/` is UTF-8 and offsets are bytes, as in Scintilla. Values of a result stay the text the server sent; `ValueKind` says how to show and sort them.
+- `DbSession::RequestStop` waits for the server: never call it on a window's thread. An idle session needs `Ping` about once a minute, because Haiku has no TCP keepalive setting.
+- Shortcuts use Haiku's command key, so they follow the user's keymap (Alt or Ctrl).
+- When behavior changes, update `README.md`. When something is verified or decided, update `Claude_Plan.md`.

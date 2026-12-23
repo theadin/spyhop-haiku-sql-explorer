@@ -1,0 +1,4 @@
+# Unix line endings everywhere: the code is built on Haiku, and shell scripts with CRLF do not run there
+* text=auto eol=lf
+*.png binary
+*.hpkg binary

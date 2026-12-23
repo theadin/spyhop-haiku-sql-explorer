@@ -1,0 +1,56 @@
+#!/bin/sh
+# Runs the database tests on the Haiku PC against every server in tests/servers.local.env, all at the same time.
+# Run tools/sync-build.sh first. The exit code is 0 only when every server passed.
+set -e
+
+# Work from the project folder, whatever folder the script was called from
+cd "$(dirname "$0")/.."
+for file in tools/haiku.local.env tests/servers.local.env; do
+	if [ ! -f "$file" ]; then
+		echo "$file is missing (see tools/haiku.env.example and tests/servers.env.example)." >&2
+		exit 1
+	fi
+	. "./$file"
+done
+
+# The commands travel through the SSH connection's input, so the password is in no command line and in no file there
+ssh -o BatchMode=yes -o ConnectTimeout=10 "$HAIKU_SSH" 'sh -s' <<REMOTE
+export SPYHOP_TEST_HOST='$TEST_HOST' SPYHOP_TEST_USER='$TEST_USER'
+export SPYHOP_TEST_PASSWORD='$TEST_PASSWORD' SPYHOP_TEST_SCHEMA='$TEST_SCHEMA'
+logs=\$(mktemp -d)
+
+# Three runs for each server, all at the same time: the slow tests that stop statements, which create nothing in the
+# schema, and everything else. A run that hangs is ended after a minute and a half.
+start() {
+	log="\$logs/\$name.\$1"
+	shift
+	(
+		code=0
+		timeout 90 ~/build/spyhop_haiku/db_tests -d "\$@" > "\$log.log" 2>&1 || code=\$?
+		echo \$code > "\$log.code"
+	) &
+}
+for server in $TEST_SERVERS; do
+	name=\${server%%:*}
+	portAndTls=\${server#*:}
+	export SPYHOP_TEST_PORT=\${portAndTls%:*} SPYHOP_TEST_TLS=\${portAndTls#*:}
+	start 1 -tce='Stop:*,Execute: the row limit*'
+	start 2 -tc='Stop:*'
+	start 3 -tc='Execute: the row limit*'
+done
+wait
+
+# Show the results one after another
+failed=0
+for server in $TEST_SERVERS; do
+	name=\${server%%:*}
+	for run in 1 2 3; do
+		code=\$(cat "\$logs/\$name.\$run.code")
+		echo "===== \$name, part \$run of 3 (exit code \$code)"
+		cat "\$logs/\$name.\$run.log"
+		[ "\$code" = 0 ] || failed=1
+	done
+done
+rm -r "\$logs"
+exit \$failed
+REMOTE

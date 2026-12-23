@@ -1,0 +1,104 @@
+// Tests of how the server's answers are read. The queries themselves run against real servers in tests/db.
+#include <doctest/doctest.h>
+
+#include <string>
+#include <vector>
+
+#include "core/db/MetadataService.h"
+
+using namespace spyhop;
+
+namespace {
+
+// Gives the same answer to every query and remembers the last one
+class FakeSource : public QuerySource {
+public:
+	QueryTable answer;
+	std::string sql;
+	std::vector<std::string> parameters;
+
+	QueryTable
+	Query(const std::string& text, const std::vector<std::string>& values) override
+	{
+		sql = text;
+		parameters = values;
+		return answer;
+	}
+};
+
+} // namespace
+
+
+TEST_CASE("Query table: values are found by name")
+{
+	QueryTable table({ "Name", "COUNT" });
+	table.AddRow({ "a", "12" });
+	table.AddRow({ std::nullopt, "x" });
+	CHECK(table.RowCount() == 2);
+	CHECK(table.Value(0, "NAME") == "a");
+	CHECK(table.Number(0, "count") == 12);
+	CHECK_FALSE(table.Value(1, "name").has_value());
+	CHECK(table.Text(1, "name") == "");
+	CHECK_FALSE(table.Number(1, "count").has_value());
+
+	// A column the server does not have
+	CHECK_FALSE(table.Value(0, "missing").has_value());
+}
+
+TEST_CASE("Metadata: tables and views, in any column order and with missing columns")
+{
+	FakeSource source;
+	source.answer = QueryTable({ "TABLE_TYPE", "TABLE_NAME", "TABLE_ROWS", "ENGINE" });
+	source.answer.AddRow({ "BASE TABLE", "orders", "12", "InnoDB" });
+	source.answer.AddRow({ "VIEW", "open_orders", std::nullopt, std::nullopt });
+	source.answer.AddRow({ "SYSTEM VIEW", "COLUMNS", "0", "MEMORY" });
+	const std::vector<TableInfo> tables = MetadataService(source).GetTables("sh'op");
+	REQUIRE(tables.size() == 3);
+	CHECK(tables[0].name == "orders");
+	CHECK_FALSE(tables[0].isView);
+	CHECK(tables[0].rowEstimate == 12);
+	CHECK(tables[0].engine == "InnoDB");
+	CHECK_FALSE(tables[0].comment.has_value());
+	CHECK(tables[1].isView);
+	CHECK_FALSE(tables[1].rowEstimate.has_value());
+	CHECK(tables[2].isView);
+
+	// Names travel as parameters and are never part of the SQL text
+	CHECK(source.parameters == std::vector<std::string>{ "sh'op" });
+	CHECK(source.sql.find("sh'op") == std::string::npos);
+}
+
+TEST_CASE("Metadata: a foreign key of several columns is one link")
+{
+	FakeSource source;
+	source.answer = QueryTable({ "TABLE_NAME", "CONSTRAINT_NAME", "COLUMN_NAME", "REFERENCED_TABLE_SCHEMA",
+		"REFERENCED_TABLE_NAME", "REFERENCED_COLUMN_NAME" });
+	source.answer.AddRow({ "items", "fk", "order_id", "shop", "orders", "id" });
+	source.answer.AddRow({ "items", "fk", "order_year", "shop", "orders", "year" });
+	source.answer.AddRow({ "notes", "fk", "item_id", "shop", "items", "id" });
+	const std::vector<ForeignKeyLink> links = MetadataService(source).GetForeignKeyLinks("shop");
+	REQUIRE(links.size() == 2);
+	CHECK(links[0].table == "items");
+	CHECK(links[0].columns == std::vector<std::string>{ "order_id", "order_year" });
+	CHECK(links[0].referencedColumns == std::vector<std::string>{ "id", "year" });
+	CHECK(links[1].table == "notes");
+	CHECK(links[1].referencedTable == "items");
+}
+
+TEST_CASE("Metadata: columns, and a row count that is not known")
+{
+	FakeSource source;
+	source.answer = QueryTable({ "COLUMN_NAME", "COLUMN_TYPE", "COLUMN_KEY", "IS_NULLABLE" });
+	source.answer.AddRow({ "id", "int", "PRI", "NO" });
+	source.answer.AddRow({ "name", "varchar(50)", "MUL", "YES" });
+	const std::vector<ColumnSummary> columns = MetadataService(source).GetColumns("shop", "orders");
+	REQUIRE(columns.size() == 2);
+	CHECK(columns[0].isPrimaryKey);
+	CHECK_FALSE(columns[0].isNullable);
+	CHECK(columns[1].dataType == "varchar(50)");
+	CHECK_FALSE(columns[1].isPrimaryKey);
+	CHECK(columns[1].isNullable);
+
+	source.answer = QueryTable({ "TABLE_ROWS" });
+	CHECK_FALSE(MetadataService(source).GetTableRowEstimate("shop", "missing").has_value());
+}

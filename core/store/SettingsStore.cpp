@@ -1,0 +1,51 @@
+#include "core/store/SettingsStore.h"
+
+#include <algorithm>
+
+#include "core/store/JsonFile.h"
+
+namespace spyhop {
+
+using JsonFile::ValueOr;
+using nlohmann::json;
+
+namespace {
+
+constexpr double kMinFontSize = 6;
+constexpr double kMaxFontSize = 72;
+
+} // namespace
+
+
+SettingsStore::SettingsStore(const std::filesystem::path& dataDirectory)
+	:
+	fPath(dataDirectory / "settings.json")
+{
+}
+
+
+AppSettings
+SettingsStore::Load() const
+{
+	const json content = JsonFile::Read(fPath).value_or(json::object());
+	AppSettings settings;
+	settings.rowLimit = std::max(0, ValueOr(content, "RowLimit", settings.rowLimit));
+	settings.editorFontSize = std::clamp(ValueOr(content, "EditorFontSize", settings.editorFontSize), kMinFontSize, kMaxFontSize);
+	settings.acceptedDisclaimerVersion = ValueOr(content, "AcceptedDisclaimerVersion", settings.acceptedDisclaimerVersion);
+	return settings;
+}
+
+
+bool
+SettingsStore::Save(const AppSettings& settings) const
+{
+	json content = JsonFile::Read(fPath).value_or(json::object());
+	if (!content.is_object())
+		content = json::object();
+	content["RowLimit"] = settings.rowLimit;
+	content["EditorFontSize"] = settings.editorFontSize;
+	content["AcceptedDisclaimerVersion"] = settings.acceptedDisclaimerVersion;
+	return JsonFile::Write(fPath, content, true);
+}
+
+} // namespace spyhop

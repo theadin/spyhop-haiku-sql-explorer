@@ -1,0 +1,6 @@
+# Settings and credentials of this machine (never commit)
+*.local.env
+
+# Build output
+/build*/
+spikes/out/
