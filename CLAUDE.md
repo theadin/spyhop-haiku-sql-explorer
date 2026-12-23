@@ -65,6 +65,9 @@ sh tools/test-servers.sh stop    # remove those servers again
 - Style: tabs, about 110 characters per line, return type on its own line in `.cpp` files, `f` prefix for member variables, `k` prefix for constants (Haiku's style), namespace `spyhop`.
 - Threading: a database connection is only ever used from its own worker thread. Windows get results as messages.
 - The app: `ServerConnection` reads metadata on its own thread (`Ask`), `TabSession` runs the statements of one SQL tab, and `TaskQueue` brings results back to the window's thread. Changes the app makes itself go through `ReviewWindow` and then `ServerConnection::RunChanges`, which never repeats a statement.
+- Every `SqlTabView` has a `TaskQueue` of its own, so answers that arrive after the tab was closed are dropped. A view must never hand its lambdas to the queue of its parent.
+- Editing results: `ResultEdits` holds the edits on top of the rows that were read, `EditStatements` turns them into SQL with parameters, and `EditRunner` runs them on the tab's own session, in a transaction or behind a savepoint. Edits of a result go through `ReviewWindow::Edit`.
+- `TransactionState` counts what waits for COMMIT, because no server reports it. Every statement the app runs on a tab's session has to be reported to it.
 - Dialogs and questions wait for their answer (`ModalWindow::Go`, `Question::Ask`), and the window behind them handles nothing meanwhile.
 - Scintilla makes its fonts only once it is in a window, and crashes when it needed them earlier. `SqlEditor::AllAttached` takes care of that.
 - Text in `core/` is UTF-8 and offsets are bytes, as in Scintilla. Values of a result stay the text the server sent; `ValueKind` says how to show and sort them.

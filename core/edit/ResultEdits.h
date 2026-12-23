@@ -27,6 +27,8 @@ public:
 
 	// ---- Rows ----
 
+	// The rows as they were read
+	const std::shared_ptr<ResultSet>& Result() const { return fResult; }
 	const std::vector<ResultColumn>& Columns() const { return fResult->Columns(); }
 	int RowCount() const { return fResult->RowCount() + static_cast<int>(fAdded.size()); }
 

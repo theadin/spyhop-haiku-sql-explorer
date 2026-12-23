@@ -3,7 +3,9 @@
 #include <Window.h>
 
 #include <functional>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "app/support/ModalWindow.h"
 
@@ -17,15 +19,29 @@ public:
 	static bool Confirm(BWindow* owner, const std::string& title, const std::string& explanation,
 		const std::string& shownSql, const std::string& action);
 
-	// For the tests: answers instead of showing the window. Null shows it again.
-	using Responder = std::function<bool(const std::string& title, const std::string& shownSql)>;
+	// The same, but the user may change the script. Gives the script to run, or nothing.
+	static std::optional<std::string> Edit(BWindow* owner, const std::string& title, const std::string& explanation,
+		const std::string& sql, const std::string& action);
+
+	// Shows SQL with several buttons and gives the number of the pressed one, from the left. The first one is for closing.
+	static int Choose(BWindow* owner, const std::string& title, const std::string& explanation,
+		const std::string& shownSql, const std::vector<std::string>& buttons);
+
+	// For the tests: gives the number of the button instead of showing the window, and may change the script. Null shows
+	// the window again.
+	using Responder = std::function<int(const std::string& title, std::string& sql)>;
 	static void SetResponder(Responder responder);
 
 	void MessageReceived(BMessage* message) override;
 
 private:
 	ReviewWindow(const std::string& title, const std::string& explanation, const std::string& shownSql,
-		const std::string& action);
+		const std::vector<std::string>& buttons, bool isEditable);
+
+	static int Present(BWindow* owner, const std::string& title, const std::string& explanation, std::string& sql,
+		const std::vector<std::string>& buttons, bool isEditable);
+
+	int fAnswer = 0;
 };
 
 

@@ -10,13 +10,17 @@
 #include <string>
 #include <vector>
 
+#include "app/grid/ResultGrid.h"
 #include "app/workspace/LogViews.h"
 #include "app/workspace/TabSession.h"
+#include "core/db/EditRunner.h"
+#include "core/edit/TransactionState.h"
 #include "core/model/StatementResult.h"
 #include "core/sql/SqlStatementCheck.h"
 #include "core/store/SessionStore.h"
 
 class BButton;
+class BCheckBox;
 class BMenu;
 class BMenuField;
 class BStatusBar;
@@ -33,8 +37,7 @@ class TaskQueue;
 // One SQL tab: the editor, the buttons that run it, and the results below. It has a server session of its own.
 class SqlTabView : public BGroupView {
 public:
-	SqlTabView(const std::shared_ptr<ServerConnection>& connection, const std::shared_ptr<TaskQueue>& tasks,
-		const SqlTabState& state);
+	SqlTabView(const std::shared_ptr<ServerConnection>& connection, const SqlTabState& state);
 	~SqlTabView() override;
 
 	// ---- What the owner reacts to; set them all before the view is used ----
@@ -66,6 +69,13 @@ public:
 	TabPanel* Results() const { return fResults; }
 	bool IsRunning() const { return fIsRunning; }
 
+	// A script is running or being checked, or the session does something else
+	bool IsBusy() const { return fIsRunning || fIsChecking || fIsPerforming; }
+
+	// Rows of the results with edits that are not applied. A new script keeps those of kept results.
+	int UnappliedEditCount(bool withKeptResults = true) const;
+	const TransactionState& Transaction() const { return fTransaction; }
+
 	// The line about the running statement
 	const std::string& Status() const { return fStatusText; }
 
@@ -89,6 +99,19 @@ public:
 	// the user has to choose a file first.
 	void AskToClose(std::function<void()> close);
 
+	// ---- Transactions ----
+
+	// Asks first when something waits for COMMIT
+	void SetAutoCommit(bool isAutoCommit);
+	void Commit();
+	void Rollback();
+
+	// Shows the statements that wait for COMMIT
+	void ShowPending();
+
+	// Shows the SQL for the edits of a result, and saves them when the user agrees
+	void ApplyEdits(ResultView* view);
+
 	// Fills the schema menu before a menu opens
 	void MenusBeginning();
 
@@ -96,11 +119,31 @@ public:
 	void MessageReceived(BMessage* message) override;
 
 private:
+	enum class PendingAnswer {
+		Cancel,
+		Rollback,
+		Commit
+	};
+
+	SessionSettings Settings() const;
+	ScriptListener NoteListener();
+	void Perform(const std::string& status, std::function<void(DbSession&)> job,
+		std::function<void(const std::optional<SessionFailure>&)> done);
+	void EndTransaction(const std::string& statement, bool turnsAutoCommitOn, std::function<void()> then = nullptr);
+	PendingAnswer AskAboutPending(const std::string& title, const std::string& reason);
+	void ReportTransaction(const std::string& message, bool isError = true);
+	void SessionLost();
+	void UpdateTransaction();
+	void ResolveEditing(ResultView* view, const std::optional<std::string>& schema);
+	void EditsApplied(const std::shared_ptr<ResultSet>& result, const EditRunner::Outcome& outcome);
+	void ReadAgain(ResultView* view);
+	ResultView* FindResult(const std::shared_ptr<ResultSet>& result) const;
 	void CheckAndRun(const std::string& sql, size_t start, bool isWholeScript, const std::string& title);
 	void Run(std::vector<SqlStatement> statements, std::optional<std::pair<size_t, size_t>> highlight);
+	void Start(std::vector<SqlStatement> statements, const SessionSettings& settings);
 	void ShowProgress();
 	void ShowNewResults();
-	void StatementFinished(int index, const StatementResult& result);
+	void StatementFinished(int index, const StatementResult& result, const StatementEffects& effects);
 	void RunFinished(const std::optional<std::string>& schema, const std::optional<std::string>& error);
 	void RemoveOldResults();
 	void ShowResultMenu(int index, BPoint screenWhere);
@@ -113,8 +156,10 @@ private:
 	void Changed();
 
 	const std::shared_ptr<ServerConnection> fConnection;
-	const std::shared_ptr<TaskQueue> fTasks;
 	const std::shared_ptr<TabSession> fSession;
+
+	// Its own, so answers that arrive after the tab was closed are dropped
+	std::shared_ptr<TaskQueue> fTasks;
 
 	// The tab's own name, shown while it has no file
 	std::string fBaseTitle;
@@ -128,6 +173,12 @@ private:
 	// The primary keys are being looked up before a script with UPDATE or DELETE runs
 	bool fIsChecking = false;
 	bool fIsStopping = false;
+	// The session does something other than a script: COMMIT, or saving edits
+	bool fIsPerforming = false;
+	// The result that is being read again after its edits were saved. The new one takes its place.
+	std::shared_ptr<ResultSet> fReplacedResult;
+	ResultGrid::Place fPlace;
+	TransactionState fTransaction;
 	std::vector<SqlStatement> fStatements;
 	int fStatementIndex = 0;
 	std::shared_ptr<QueryRunMonitor> fMonitor;
@@ -141,6 +192,7 @@ private:
 
 	std::unique_ptr<BFilePanel> fSavePanel;
 	std::function<void()> fCloseAfterSave;
+	std::function<void()> fCloseAfterCommit;
 	std::string fStatusText;
 
 	SqlEditor* fEditor;
@@ -153,6 +205,12 @@ private:
 	BMenu* fRowLimitMenu;
 	BMenuField* fSchemaField;
 	BMenuField* fRowLimitField;
+	BCheckBox* fAutoCommitBox;
+	BGroupView* fTransactionBar;
+	BStringView* fTransactionText;
+	BButton* fPendingButton;
+	BButton* fRollbackButton;
+	BButton* fCommitButton;
 	BStringView* fStatus;
 	BStatusBar* fProgress;
 };

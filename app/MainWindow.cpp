@@ -14,6 +14,7 @@
 #include "app/support/Question.h"
 #include "app/support/TabPanel.h"
 #include "app/support/Worker.h"
+#include "app/workspace/SqlTabView.h"
 #include "app/workspace/WorkspaceView.h"
 #include "core/AppInfo.h"
 
@@ -83,6 +84,9 @@ MainWindow::CreateMenuBar()
 	queryMenu->AddItem(new BMenuItem("Stop", new BMessage(WorkspaceView::kMessageStop), '.'));
 	queryMenu->AddItem(new BMenuItem("Explain", new BMessage(WorkspaceView::kMessageExplain), 'E'));
 	queryMenu->AddSeparatorItem();
+	queryMenu->AddItem(new BMenuItem("Commit", new BMessage(WorkspaceView::kMessageCommit)));
+	queryMenu->AddItem(new BMenuItem("Roll back", new BMessage(WorkspaceView::kMessageRollback)));
+	queryMenu->AddSeparatorItem();
 	queryMenu->AddItem(new BMenuItem("Show suggestions", new BMessage(WorkspaceView::kMessageSuggest), B_SPACE));
 	queryMenu->AddItem(new BMenuItem("Comment or uncomment lines", new BMessage(WorkspaceView::kMessageToggleComment), '/'));
 	queryMenu->AddItem(new BMenuItem("Duplicate line or selection", new BMessage(WorkspaceView::kMessageDuplicateLine), 'D'));
@@ -115,6 +119,13 @@ MainWindow::MenusBeginning()
 			WorkspaceView::kMessageSuggest }) {
 		if (BMenuItem* item = KeyMenuBar()->FindItem(what))
 			item->SetEnabled(hasWorkspace);
+	}
+
+	// Commit and Roll back need a transaction
+	const SqlTabView* tab = hasWorkspace ? CurrentWorkspace()->CurrentTab() : nullptr;
+	for (const uint32 what : { WorkspaceView::kMessageCommit, WorkspaceView::kMessageRollback }) {
+		if (BMenuItem* item = KeyMenuBar()->FindItem(what))
+			item->SetEnabled(tab != nullptr && !tab->IsBusy() && tab->Transaction().IsActive());
 	}
 }
 
@@ -153,7 +164,15 @@ MainWindow::MessageReceived(BMessage* message)
 bool
 MainWindow::QuitRequested()
 {
-	if (!Question::Confirm("Quit", std::string("Quit ") + AppInfo::kDisplayName + "?", "Quit"))
+	// What would be lost, connection by connection
+	std::string unsaved;
+	for (int i = 0; i < fTabs->CountTabs(); i++) {
+		const WorkspaceView* workspace = dynamic_cast<WorkspaceView*>(fTabs->ContentAt(i));
+		const std::string work = workspace != nullptr ? workspace->UnsavedWork() : "";
+		if (!work.empty())
+			unsaved += "\n\n" + workspace->Connection().Profile().name + ":" + work;
+	}
+	if (!Question::Confirm("Quit", std::string("Quit ") + AppInfo::kDisplayName + "?" + unsaved, "Quit"))
 		return false;
 
 	// The SQL tabs of every connection come back the next time
@@ -261,8 +280,9 @@ MainWindow::CloseWorkspace(int index)
 	WorkspaceView* workspace = dynamic_cast<WorkspaceView*>(fTabs->ContentAt(index));
 	if (workspace == nullptr)
 		return;
-	if (!Question::Confirm("Close Connection", "Close the connection \"" + workspace->Connection().Profile().name + "\"?",
-			"Close")) {
+	const std::string unsaved = workspace->UnsavedWork();
+	if (!Question::Confirm("Close Connection", "Close the connection \"" + workspace->Connection().Profile().name + "\"?"
+			+ (unsaved.empty() ? "" : "\n" + unsaved), "Close")) {
 		return;
 	}
 	workspace->Closing();

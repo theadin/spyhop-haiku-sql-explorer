@@ -18,6 +18,11 @@ rgb_color GridLine();
 
 rgb_color Error();
 
+// The background of cells and rows that have edits which are not applied yet
+rgb_color Modified();
+rgb_color Added();
+rgb_color Deleted();
+
 } // namespace spyhop::Colours
 
 

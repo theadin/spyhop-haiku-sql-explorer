@@ -19,14 +19,49 @@ namespace spyhop {
 
 class ServerConnection;
 
-// What a running script reports. Everything is called on the window's thread, in this order: onNote at any time,
+// What the window knows about a tab's session
+struct SessionSettings {
+	std::optional<std::string> schema;
+
+	// Each statement is committed on its own
+	bool isAutoCommit = true;
+
+	// Something would be lost with the session: changes that wait for COMMIT, or a transaction the user has started
+	bool hasOpenTransaction = false;
+};
+
+
+// What a statement left behind in the session, as far as it had to be asked for
+struct StatementEffects {
+	// The default schema when the statement ran, for a SELECT whose rows might be edited
+	std::optional<std::string> schema;
+
+	// The commit mode after a statement that changed it
+	std::optional<bool> isAutoCommit;
+};
+
+
+// Why something did not work
+struct SessionFailure {
+	std::string message;
+	unsigned int errorNumber = 0;
+	bool isConnectionLost = false;
+};
+
+
+// What a running script reports. Everything is called on the window's thread, in this order: onNote and
+// onSessionLost at any time,
 // onStatementStarted and onStatementFinished for each statement, and onFinished once at the end.
 struct ScriptListener {
 	// For the output log: "The connection had been closed; reconnected."
 	std::function<void(const std::string& message)> onNote;
 
+	// The old session was gone, and with it everything that was not committed. When there was such a thing, nothing runs.
+	std::function<void()> onSessionLost;
+
 	std::function<void(int index, const std::shared_ptr<QueryRunMonitor>& monitor)> onStatementStarted;
-	std::function<void(int index, const std::shared_ptr<StatementResult>& result)> onStatementFinished;
+	std::function<void(int index, const std::shared_ptr<StatementResult>& result, const StatementEffects& effects)>
+		onStatementFinished;
 
 	// The default schema the session has now (a USE may have changed it). The error is set when the script could not start,
 	// typically because the server cannot be reached.
@@ -42,7 +77,15 @@ public:
 
 	// Runs the statements in order and stops at the first error. Only one script can run at a time.
 	void Run(const std::shared_ptr<TaskQueue>& queue, std::vector<SqlStatement> statements,
-		const std::optional<std::string>& schema, int rowLimit, ScriptListener listener);
+		const SessionSettings& settings, int rowLimit, ScriptListener listener);
+
+	// Runs something else on the session, such as COMMIT, when no script is running. Only onNote and onSessionLost of the
+	// listener are used. done is called with the reason when it did not work.
+	void Perform(const std::shared_ptr<TaskQueue>& queue, const SessionSettings& settings, ScriptListener listener,
+		std::function<void(DbSession&)> job, std::function<void(const std::optional<SessionFailure>&)> done);
+
+	// False while no session was opened yet
+	bool IsOpen() const { return CurrentSession() != nullptr; }
 
 	// Stops the running script. The rows that arrived stay. It returns at once; onFinished follows when the server has
 	// stopped.
@@ -55,9 +98,9 @@ private:
 	explicit TabSession(const std::shared_ptr<ServerConnection>& connection);
 
 	void RunScript(const std::shared_ptr<TaskQueue>& queue, const std::vector<SqlStatement>& statements,
-		const std::optional<std::string>& schema, int rowLimit, const ScriptListener& listener);
-	std::shared_ptr<DbSession> PrepareSession(const std::optional<std::string>& schema,
-		const std::function<void(const std::string&)>& note);
+		const SessionSettings& settings, int rowLimit, const ScriptListener& listener);
+	std::shared_ptr<DbSession> PrepareSession(const std::shared_ptr<TaskQueue>& queue, const SessionSettings& settings,
+		const ScriptListener& listener);
 	void Estimate(const std::shared_ptr<QueryRunMonitor>& monitor, const std::string& sql, int rowLimit,
 		DbSession& session);
 

@@ -13,17 +13,16 @@ namespace spyhop {
 
 namespace {
 
-constexpr uint32 kMessageAccept = 'acpt';
-constexpr uint32 kMessageCancel = 'cncl';
+constexpr uint32 kMessageButton = 'butn';
 constexpr uint32 kMessageCopyAll = 'cpya';
 
 ReviewWindow::Responder gResponder;
 
 
 SqlEditor*
-CreateSqlView(const std::string& sql)
+CreateSqlView(const std::string& sql, bool isReadOnly = true)
 {
-	SqlEditor* view = new SqlEditor("sql", true);
+	SqlEditor* view = new SqlEditor("sql", isReadOnly);
 	view->SetSql(sql);
 	view->SetExplicitMinSize(BSize(300, 120));
 	view->SetExplicitPreferredSize(BSize(700, 320));
@@ -37,10 +36,44 @@ bool
 ReviewWindow::Confirm(BWindow* owner, const std::string& title, const std::string& explanation,
 	const std::string& shownSql, const std::string& action)
 {
+	return Choose(owner, title, explanation, shownSql, { "Cancel", action }) == 1;
+}
+
+
+std::optional<std::string>
+ReviewWindow::Edit(BWindow* owner, const std::string& title, const std::string& explanation, const std::string& sql,
+	const std::string& action)
+{
+	std::string script = sql;
+	return Present(owner, title, explanation, script, { "Cancel", action }, true) == 1 ? std::optional(script) : std::nullopt;
+}
+
+
+int
+ReviewWindow::Choose(BWindow* owner, const std::string& title, const std::string& explanation,
+	const std::string& shownSql, const std::vector<std::string>& buttons)
+{
+	std::string script = shownSql;
+	return Present(owner, title, explanation, script, buttons, false);
+}
+
+
+int
+ReviewWindow::Present(BWindow* owner, const std::string& title, const std::string& explanation, std::string& sql,
+	const std::vector<std::string>& buttons, bool isEditable)
+{
 	if (gResponder)
-		return gResponder(title, shownSql);
-	const ModalPointer<ReviewWindow> window(new ReviewWindow(title, explanation, shownSql, action));
-	return window->Go(owner);
+		return gResponder(title, sql);
+	const ModalPointer<ReviewWindow> window(new ReviewWindow(title, explanation, sql, buttons, isEditable));
+	if (!window->Go(owner))
+		return 0;
+
+	// The window has a thread of its own, so its view is read with the window locked
+	if (isEditable && window->Lock()) {
+		sql = dynamic_cast<SqlEditor*>(window->FindView("sql"))->Text();
+		window->Unlock();
+	}
+	return window->fAnswer;
 }
 
 
@@ -52,7 +85,7 @@ ReviewWindow::SetResponder(Responder responder)
 
 
 ReviewWindow::ReviewWindow(const std::string& title, const std::string& explanation, const std::string& shownSql,
-	const std::string& action)
+	const std::vector<std::string>& buttons, bool isEditable)
 	:
 	ModalWindow(title.c_str(), true)
 {
@@ -65,19 +98,24 @@ ReviewWindow::ReviewWindow(const std::string& title, const std::string& explanat
 	const rgb_color textColour = ui_color(B_PANEL_TEXT_COLOR);
 	text->SetFontAndColor(be_plain_font, B_FONT_ALL, &textColour);
 
-	// Cancel has the focus, so pressing Enter without looking changes nothing
-	BButton* cancel = new BButton("cancel", "Cancel", new BMessage(kMessageCancel));
+	BGroupView* buttonRow = new BGroupView(B_HORIZONTAL);
+	for (size_t i = 0; i < buttons.size(); i++) {
+		BMessage* message = new BMessage(kMessageButton);
+		message->AddInt32("answer", static_cast<int32>(i));
+		buttonRow->AddChild(new BButton(buttons[i].c_str(), buttons[i].c_str(), message));
+	}
 	BLayoutBuilder::Group<>(this, B_VERTICAL)
 		.SetInsets(B_USE_WINDOW_SPACING)
 		.Add(text, 0)
-		.Add(CreateSqlView(shownSql), 1)
+		.Add(CreateSqlView(shownSql, !isEditable), 1)
 		.AddGroup(B_HORIZONTAL)
 			.Add(new BButton("copy", "Copy SQL", new BMessage(kMessageCopyAll)))
 			.AddGlue()
-			.Add(cancel)
-			.Add(new BButton("accept", action.c_str(), new BMessage(kMessageAccept)))
+			.Add(buttonRow)
 		.End();
-	cancel->MakeFocus();
+
+	// The first button changes nothing. It has the focus, so pressing Enter without looking does no harm.
+	buttonRow->ChildAt(0)->MakeFocus();
 }
 
 
@@ -85,12 +123,13 @@ void
 ReviewWindow::MessageReceived(BMessage* message)
 {
 	switch (message->what) {
-		case kMessageAccept:
-			Close(true);
+		case kMessageButton: {
+			int32 answer = 0;
+			message->FindInt32("answer", &answer);
+			fAnswer = answer;
+			Close(answer > 0);
 			break;
-		case kMessageCancel:
-			Close(false);
-			break;
+		}
 		case kMessageCopyAll:
 			CopyToClipboard(dynamic_cast<SqlEditor*>(FindView("sql"))->Text());
 			break;

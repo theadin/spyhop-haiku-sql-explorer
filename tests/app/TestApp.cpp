@@ -114,9 +114,11 @@ OpenWorkspace::OpenWorkspace(const std::string& connectionId)
 		fAnswers.erase(fAnswers.begin());
 		return answer;
 	});
-	ReviewWindow::SetResponder([this](const std::string&, const std::string& sql) {
+	ReviewWindow::SetResponder([this](const std::string&, std::string& sql) {
 		reviews.push_back(sql);
-		return isReviewAccepted;
+		if (reviewChange)
+			sql = reviewChange(sql);
+		return reviewAnswer;
 	});
 
 	ConnectionProfile profile = Server().profile;
@@ -169,7 +171,7 @@ OpenWorkspace::Tab() const
 bool
 OpenWorkspace::WaitUntilIdle(double seconds)
 {
-	return WaitUntil([&] { return !Tab()->IsRunning(); }, seconds);
+	return WaitUntil([&] { return !Tab()->IsBusy(); }, seconds);
 }
 
 

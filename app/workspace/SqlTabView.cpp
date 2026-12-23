@@ -1,6 +1,7 @@
 #include "app/workspace/SqlTabView.h"
 
 #include <Button.h>
+#include <CheckBox.h>
 #include <Entry.h>
 #include <LayoutBuilder.h>
 #include <MenuField.h>
@@ -14,6 +15,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <ctime>
 
 #include "app/AppServices.h"
 #include "app/connection/ServerConnection.h"
@@ -24,7 +26,10 @@
 #include "app/support/Question.h"
 #include "app/support/TabPanel.h"
 #include "app/workspace/ResultView.h"
+#include "app/workspace/SqlTextWindow.h"
+#include "core/db/DbError.h"
 #include "core/db/QueryProgressText.h"
+#include "core/edit/ResultEdits.h"
 #include "core/sql/DataChangeStatement.h"
 #include "core/store/TextFile.h"
 #include "core/text/Ascii.h"
@@ -42,6 +47,11 @@ constexpr uint32 kMessageTick = 'stck';
 constexpr uint32 kMessageSchema = 'ssch';
 constexpr uint32 kMessageRowLimit = 'slim';
 constexpr uint32 kMessageSaveRequested = 'ssav';
+constexpr uint32 kMessageAutoCommit = 'sacm';
+constexpr uint32 kMessageCommit = 'scmt';
+constexpr uint32 kMessageRollback = 'srbk';
+constexpr uint32 kMessagePending = 'spnd';
+constexpr uint32 kMessageCloseNow = 'scls';
 
 // How often the screen follows a running statement, in microseconds
 constexpr bigtime_t kTickInterval = 150000;
@@ -75,15 +85,26 @@ FileNameOf(const std::string& path)
 	return path.substr(path.rfind('/') + 1);
 }
 
+
+// "14:02:17", in the time zone of the user
+std::string
+LocalTimeText(std::chrono::system_clock::time_point time)
+{
+	const std::time_t seconds = std::chrono::system_clock::to_time_t(time);
+	std::tm local{};
+	localtime_r(&seconds, &local);
+	char text[16];
+	std::strftime(text, sizeof(text), "%H:%M:%S", &local);
+	return text;
+}
+
 } // namespace
 
 
-SqlTabView::SqlTabView(const std::shared_ptr<ServerConnection>& connection, const std::shared_ptr<TaskQueue>& tasks,
-	const SqlTabState& state)
+SqlTabView::SqlTabView(const std::shared_ptr<ServerConnection>& connection, const SqlTabState& state)
 	:
 	BGroupView("sql tab", B_VERTICAL, 0),
 	fConnection(connection),
-	fTasks(tasks),
 	fSession(TabSession::Create(connection)),
 	fBaseTitle(state.title),
 	fFilePath(state.filePath),
@@ -106,6 +127,25 @@ SqlTabView::SqlTabView(const std::shared_ptr<ServerConnection>& connection, cons
 	fRowLimitField = new BMenuField("row limit field", "Rows:", fRowLimitMenu);
 	fRowLimitField->SetToolTip("The most rows that are read for a statement without a LIMIT of its own");
 
+	fAutoCommitBox = new BCheckBox("auto-commit", "Auto-commit", new BMessage(kMessageAutoCommit));
+	fAutoCommitBox->SetToolTip("On: every statement is saved at once. Off: changes wait until you press Commit.");
+
+	// The line about the transaction, which is only there while one can be open
+	fTransactionBar = new BGroupView(B_HORIZONTAL, B_USE_SMALL_SPACING);
+	fTransactionText = new BStringView("transaction", "");
+	fPendingButton = new BButton("pending", "Show statements…", new BMessage(kMessagePending));
+	fRollbackButton = new BButton("rollback", "Roll back", new BMessage(kMessageRollback));
+	fCommitButton = new BButton("commit", "Commit", new BMessage(kMessageCommit));
+	fRollbackButton->SetToolTip("Undoes everything since the last commit");
+	fCommitButton->SetToolTip("Saves everything since the last commit");
+	BLayoutBuilder::Group<>(fTransactionBar)
+		.SetInsets(B_USE_SMALL_SPACING, 0, B_USE_SMALL_SPACING, 4)
+		.Add(fTransactionText)
+		.Add(fPendingButton)
+		.AddGlue()
+		.Add(fRollbackButton)
+		.Add(fCommitButton);
+
 	// The line about the running statement
 	fStatus = new BStringView("status", "");
 	fStatus->SetExplicitMaxSize(BSize(B_SIZE_UNLIMITED, B_SIZE_UNSET));
@@ -127,10 +167,12 @@ SqlTabView::SqlTabView(const std::shared_ptr<ServerConnection>& connection, cons
 			.Add(fExecuteCurrentButton)
 			.Add(fStopButton)
 			.Add(fExplainButton)
+			.Add(fAutoCommitBox)
 			.AddGlue()
 			.Add(fSchemaField)
 			.Add(fRowLimitField)
 		.End()
+		.Add(fTransactionBar)
 		.Add(split)
 		.AddGroup(B_HORIZONTAL, B_USE_SMALL_SPACING)
 			.SetInsets(B_USE_SMALL_SPACING, 2, B_USE_SMALL_SPACING, 2)
@@ -138,6 +180,7 @@ SqlTabView::SqlTabView(const std::shared_ptr<ServerConnection>& connection, cons
 			.Add(fProgress)
 		.End();
 	fProgress->Hide();
+	fTransactionBar->Hide();
 
 	// The editor
 	fEditor->SetFontSize(AppServices::Get().settings.editorFontSize);
@@ -158,9 +201,13 @@ SqlTabView::SqlTabView(const std::shared_ptr<ServerConnection>& connection, cons
 
 	// The result tabs
 	fResults->onCloseRequested = [this](int index) {
-		if (fIsRunning)
+		if (IsBusy())
 			return;
-		fResults->RemoveTab(index);
+		const int editCount = dynamic_cast<ResultView*>(fResults->ContentAt(index))->PendingCount();
+		if (editCount == 0 || Question::Confirm("Close Result", NumberText::WithThousands(editCount)
+				+ " row(s) of this result have changes that were not applied. Close it and lose them?", "Close")) {
+			fResults->RemoveTab(index);
+		}
 	};
 	fResults->onContextMenu = [this](int index, BPoint screenWhere) {
 		if (index >= 0)
@@ -171,6 +218,7 @@ SqlTabView::SqlTabView(const std::shared_ptr<ServerConnection>& connection, cons
 		fConnection->Completion().RequestSchema(*fSchema);
 	SetSchema(fSchema);
 	UpdateRowLimitLabel();
+	UpdateTransaction();
 	UpdateButtons();
 }
 
@@ -185,8 +233,13 @@ void
 SqlTabView::AttachedToWindow()
 {
 	BGroupView::AttachedToWindow();
-	for (BButton* button : { fExecuteAllButton, fExecuteCurrentButton, fStopButton, fExplainButton })
+	if (fTasks == nullptr)
+		fTasks = std::make_shared<TaskQueue>(BMessenger(this));
+	for (BButton* button : { fExecuteAllButton, fExecuteCurrentButton, fStopButton, fExplainButton, fPendingButton,
+			fRollbackButton, fCommitButton }) {
 		button->SetTarget(this);
+	}
+	fAutoCommitBox->SetTarget(this);
 }
 
 
@@ -194,6 +247,30 @@ void
 SqlTabView::MessageReceived(BMessage* message)
 {
 	switch (message->what) {
+		case TaskQueue::kMessageRunTasks:
+			fTasks->RunAll();
+			break;
+
+		case kMessageAutoCommit:
+			SetAutoCommit(fAutoCommitBox->Value() == B_CONTROL_ON);
+			break;
+		case kMessageCommit:
+			Commit();
+			break;
+		case kMessageRollback:
+			Rollback();
+			break;
+		case kMessagePending:
+			ShowPending();
+			break;
+		case kMessageCloseNow: {
+			// This deletes the tab
+			const std::function<void()> close = std::move(fCloseAfterCommit);
+			if (close)
+				close();
+			break;
+		}
+
 		case kMessageAll:
 			ExecuteAll();
 			break;
@@ -271,7 +348,7 @@ SqlTabView::MenusBeginning()
 		message->AddString("schema", schema.c_str());
 		BMenuItem* item = new BMenuItem(schema.c_str(), message);
 		item->SetMarked(fSchema && Ascii::EqualsIgnoreCase(schema, *fSchema));
-		item->SetEnabled(!fIsRunning);
+		item->SetEnabled(!IsBusy());
 		fSchemaMenu->AddItem(item);
 	}
 	fSchemaMenu->SetTargetForItems(this);
@@ -387,7 +464,7 @@ SqlTabView::Explain()
 {
 	const std::optional<SqlRunTarget> target = SqlRunTarget::Find(fEditor->Text(), fEditor->Caret(),
 		fEditor->SelectionStart(), fEditor->SelectionEnd());
-	if (!target || fIsRunning || fIsChecking)
+	if (!target || IsBusy())
 		return;
 	if (!SqlStatementCheck::CanExplain(target->sql)) {
 		Question::Inform("Explain", "EXPLAIN works with SELECT, INSERT, UPDATE, DELETE, REPLACE and WITH statements.");
@@ -407,7 +484,7 @@ SqlTabView::Explain()
 void
 SqlTabView::RunQuery(const std::string& sql)
 {
-	if (!fIsRunning && !fIsChecking)
+	if (!IsBusy())
 		Run(SqlStatementSplitter::Split(sql), std::nullopt);
 }
 
@@ -418,7 +495,7 @@ void
 SqlTabView::CheckAndRun(const std::string& sql, size_t start, bool isWholeScript, const std::string& title)
 {
 	const std::vector<SqlStatement> statements = SqlStatementSplitter::Split(sql);
-	if (fIsRunning || fIsChecking || statements.empty())
+	if (IsBusy() || statements.empty())
 		return;
 	std::optional<std::pair<size_t, size_t>> highlight;
 	if (start != std::string::npos)
@@ -484,7 +561,27 @@ SqlTabView::Run(std::vector<SqlStatement> statements, std::optional<std::pair<si
 {
 	if (statements.empty())
 		return;
+
+	// The results of the last script go away, and with them the edits in them
+	const int editCount = UnappliedEditCount(false);
+	if (editCount > 0 && !Question::Confirm("Execute", NumberText::WithThousands(editCount) + " row(s) in the results have "
+			"changes that were not applied. Run the statements and lose these changes?", "Execute")) {
+		return;
+	}
 	RemoveOldResults();
+	if (highlight) {
+		fEditor->Highlight(highlight->first, highlight->second);
+		fHighlightStart = system_time();
+		fIsHighlighted = true;
+	}
+	fReplacedResult = nullptr;
+	Start(std::move(statements), Settings());
+}
+
+
+void
+SqlTabView::Start(std::vector<SqlStatement> statements, const SessionSettings& settings)
+{
 	fIsRunning = true;
 	fIsStopping = false;
 	fHasChangedStructure = false;
@@ -492,38 +589,31 @@ SqlTabView::Run(std::vector<SqlStatement> statements, std::optional<std::pair<si
 	fLiveResults.clear();
 	fStatements = statements;
 	fStatementIndex = 0;
-	if (highlight) {
-		fEditor->Highlight(highlight->first, highlight->second);
-		fHighlightStart = system_time();
-		fIsHighlighted = true;
-	}
 	SetStatus("Connecting…");
 	UpdateButtons();
 	const BMessage tick(kMessageTick);
 	fTicker = std::make_unique<BMessageRunner>(BMessenger(this), &tick, kTickInterval);
 
-	ScriptListener listener;
-	listener.onNote = [this](const std::string& message) { onOutput({ "Connect", message, std::nullopt, false }); };
+	ScriptListener listener = NoteListener();
 	listener.onStatementStarted = [this](int index, const std::shared_ptr<QueryRunMonitor>& monitor) {
 		fStatementIndex = index;
 		fMonitor = monitor;
 		fLiveResults.clear();
 		ShowProgress();
 	};
-	listener.onStatementFinished = [this](int index, const std::shared_ptr<StatementResult>& result) {
-		StatementFinished(index, *result);
-	};
+	listener.onStatementFinished = [this](int index, const std::shared_ptr<StatementResult>& result,
+			const StatementEffects& effects) { StatementFinished(index, *result, effects); };
 	listener.onFinished = [this](const std::optional<std::string>& schema, const std::optional<std::string>& error) {
 		RunFinished(schema, error);
 	};
-	fSession->Run(fTasks, std::move(statements), fSchema, AppServices::Get().settings.rowLimit, std::move(listener));
+	fSession->Run(fTasks, std::move(statements), settings, AppServices::Get().settings.rowLimit, std::move(listener));
 }
 
 
 void
 SqlTabView::Stop()
 {
-	if (!fIsRunning || fIsStopping)
+	if ((!fIsRunning && !fIsPerforming) || fIsStopping)
 		return;
 	fIsStopping = true;
 	SetStatus("Stopping…");
@@ -563,9 +653,21 @@ SqlTabView::ShowNewResults()
 	const std::vector<std::shared_ptr<ResultSet>> resultSets = fMonitor->StartedResultSets();
 	for (size_t i = fLiveResults.size(); i < resultSets.size(); i++) {
 		ResultView* view = new ResultView(resultSets[i], fStatements[fStatementIndex].text);
+		view->onApply = [this, view] { ApplyEdits(view); };
 		fLiveResults.push_back(view);
-		fResults->AddTab(view, "Result " + std::to_string(++fResultNumber));
-		const int index = fResults->CountTabs() - 1;
+
+		// Rows that are read again take the place of the old ones
+		int index = fResults->CountTabs();
+		if (ResultView* old = FindResult(fReplacedResult)) {
+			index = fResults->IndexOf(old);
+			const std::string label = fResults->LabelAt(index);
+			view->isKept = old->isKept;
+			fPlace = old->Grid()->CurrentPlace();
+			fResults->RemoveTab(index);
+			fResults->InsertTab(index, view, label);
+		} else {
+			fResults->AddTab(view, "Result " + std::to_string(++fResultNumber));
+		}
 		fResults->SetTabToolTip(index, OneLine(view->Sql(), 400));
 		fResults->Select(index);
 	}
@@ -577,15 +679,41 @@ SqlTabView::ShowNewResults()
 
 
 void
-SqlTabView::StatementFinished(int index, const StatementResult& result)
+SqlTabView::StatementFinished(int index, const StatementResult& result, const StatementEffects& effects)
 {
 	fStatementIndex = index;
 	ShowNewResults();
-	for (ResultView* view : fLiveResults)
+	for (ResultView* view : fLiveResults) {
 		view->Finish(result);
+		if (!result.Succeeded())
+			view->SetPlan(EditableResult::ReadOnly("the statement ended before all rows had arrived"));
+		else if (fLiveResults.size() > 1)
+			view->SetPlan(EditableResult::ReadOnly("the statement returned several results"));
+		else
+			ResolveEditing(view, effects.schema);
+	}
+	if (fReplacedResult != nullptr && !fLiveResults.empty())
+		fLiveResults.front()->Grid()->ReturnTo(fPlace);
 	fLiveResults.clear();
 	fMonitor = nullptr;
 	Record(result);
+
+	// What the statement did to the transaction
+	if (!result.Succeeded() && DbError("", result.errorNumber).IsConnectionLost()) {
+		SessionLost();
+	} else {
+		const TransactionState::Note note = result.Succeeded()
+			? fTransaction.StatementSucceeded(result.sql, result.rowsAffected) : fTransaction.StatementFailed(result.errorNumber);
+		if (effects.isAutoCommit)
+			fTransaction.SetAutoCommit(*effects.isAutoCommit);
+		if (note == TransactionState::Note::ImplicitlyCommitted) {
+			ReportTransaction("This kind of statement always commits, so the changes that were waiting are saved now too.",
+				false);
+		} else if (note == TransactionState::Note::RolledBackByDeadlock) {
+			ReportTransaction("Because of the deadlock, the server has undone the whole transaction.");
+		}
+		UpdateTransaction();
+	}
 	if (result.Succeeded() && SqlStatementCheck::ChangesStructure(result.sql))
 		fHasChangedStructure = true;
 }
@@ -623,6 +751,9 @@ SqlTabView::Record(const StatementResult& result)
 	if (!result.Succeeded())
 		SetStatus(message);
 
+	// Reading the rows again was not the user's statement
+	if (fReplacedResult != nullptr)
+		return;
 	QueryHistoryEntry entry;
 	entry.time = std::chrono::time_point_cast<UtcTime::TimePoint::duration>(std::chrono::system_clock::now());
 	entry.sql = result.sql;
@@ -652,9 +783,10 @@ SqlTabView::RunFinished(const std::optional<std::string>& schema, const std::opt
 	if (!fProgress->IsHidden(fProgress))
 		fProgress->Hide();
 
-	// A USE in the script changed the schema of the tab
-	if (schema)
+	// A USE in the script changed the schema of the tab. Rows that were read again are from the schema they had before.
+	if (schema && fReplacedResult == nullptr)
 		SetSchema(schema);
+	fReplacedResult = nullptr;
 	UpdateButtons();
 	if (fHasChangedStructure && onStructureChanged)
 		onStructureChanged();
@@ -682,7 +814,7 @@ SqlTabView::ShowResultMenu(int index, BPoint screenWhere)
 	keep->SetMarked(view->isKept);
 	BMenuItem* copySql = new BMenuItem("Copy its statement", nullptr);
 	BMenuItem* close = new BMenuItem("Close", nullptr);
-	close->SetEnabled(!fIsRunning);
+	close->SetEnabled(!IsBusy());
 	menu.AddItem(keep);
 	menu.AddItem(copySql);
 	menu.AddSeparatorItem();
@@ -697,19 +829,366 @@ SqlTabView::ShowResultMenu(int index, BPoint screenWhere)
 	} else if (chosen == copySql) {
 		CopyToClipboard(view->Sql());
 	} else if (chosen == close) {
-		fResults->RemoveTab(index);
+		fResults->onCloseRequested(index);
 	}
+}
+
+
+// #pragma mark - Editing results
+
+
+int
+SqlTabView::UnappliedEditCount(bool withKeptResults) const
+{
+	int count = 0;
+	for (int i = 0; i < fResults->CountTabs(); i++) {
+		const ResultView* view = dynamic_cast<ResultView*>(fResults->ContentAt(i));
+
+		// Text that is still being typed counts too
+		view->Grid()->EndEdit();
+		if (withKeptResults || !view->isKept)
+			count += view->PendingCount();
+	}
+	return count;
+}
+
+
+ResultView*
+SqlTabView::FindResult(const std::shared_ptr<ResultSet>& result) const
+{
+	for (int i = 0; result != nullptr && i < fResults->CountTabs(); i++) {
+		ResultView* view = dynamic_cast<ResultView*>(fResults->ContentAt(i));
+		if (view->Result() == result)
+			return view;
+	}
+	return nullptr;
+}
+
+
+void
+SqlTabView::ResolveEditing(ResultView* view, const std::optional<std::string>& schema)
+{
+	view->schema = schema;
+	const std::shared_ptr<ResultSet> result = view->Result();
+	const auto show = [this, result](EditableResult plan) {
+		// The tab can be closed meanwhile
+		if (ResultView* view = FindResult(result))
+			view->SetPlan(std::move(plan));
+	};
+	const SelectAnalysis analysis = SelectAnalyzer::Analyze(view->Sql());
+	if (!analysis.IsEditable()) {
+		show(EditableResult::ReadOnly(*analysis.readOnlyReason));
+		return;
+	}
+	fConnection->Ask<EditableResult>(fTasks,
+		[sql = view->Sql(), result, schema](MetadataService& metadata) {
+			return EditableResult::Resolve(metadata, sql, result->Columns(), schema);
+		},
+		show, [show](const std::string& error) { show(EditableResult::ReadOnly(error)); });
+}
+
+
+void
+SqlTabView::ApplyEdits(ResultView* view)
+{
+	if (IsBusy()) {
+		Question::Inform("Apply Changes", "Please wait until the running statement has ended.");
+		return;
+	}
+
+	// The user sees the statements with their values, and can change them
+	const std::vector<EditStatement> statements = view->Grid()->Edits().Statements();
+	const std::string script = EditStatements::PreviewScript(statements);
+	const bool joinsTransaction = fTransaction.IsActive();
+	std::string explanation = joinsTransaction
+		? "These statements become part of the open transaction of this tab. They are saved when you press Commit."
+		: "These statements run in one transaction: either all of them are saved, or none.";
+	explanation += " You can change them here; then they run as they are written, without the check that each one finds "
+		"exactly one row.";
+	const std::optional<std::string> reviewed
+		= ReviewWindow::Edit(Window(), "Apply Changes", explanation, script, "Apply");
+	if (!reviewed)
+		return;
+
+	// A script that was left as it is runs with its values as parameters
+	std::function<EditRunner::Outcome(DbSession&)> run;
+	if (EditStatements::IsSameScript(*reviewed, script)) {
+		run = [statements, joinsTransaction](DbSession& session) {
+			return EditRunner::Run(session, statements, joinsTransaction);
+		};
+	} else {
+		std::vector<std::string> changed;
+		for (const SqlStatement& statement : SqlStatementSplitter::Split(*reviewed))
+			changed.push_back(statement.text);
+		if (changed.empty())
+			return;
+		if (const std::optional<std::string> problem = EditRunner::FindScriptProblem(changed)) {
+			Question::Warn("Apply Changes", *problem);
+			return;
+		}
+		run = [changed, joinsTransaction](DbSession& session) {
+			return EditRunner::RunScript(session, changed, joinsTransaction);
+		};
+	}
+
+	view->SetLocked(true);
+	const auto outcome = std::make_shared<EditRunner::Outcome>();
+	Perform("Applying the changes…", [run, outcome](DbSession& session) { *outcome = run(session); },
+		[this, outcome, result = view->Result()](const std::optional<SessionFailure>& failure) {
+			if (failure)
+				outcome->errorMessage = failure->message;
+			EditsApplied(result, *outcome);
+		});
+}
+
+
+void
+SqlTabView::EditsApplied(const std::shared_ptr<ResultSet>& result, const EditRunner::Outcome& outcome)
+{
+	ResultView* view = FindResult(result);
+	view->SetLocked(false);
+
+	// After an error the edits stay, so the user can correct them
+	if (!outcome.Succeeded()) {
+		const std::string message = (outcome.errorNumber != 0 ? "Error " + std::to_string(outcome.errorNumber) + ": " : "")
+			+ *outcome.errorMessage;
+		onOutput({ "Apply changes", message + " None of the changes was saved.", std::nullopt, true });
+		if (outcome.isTransactionLost) {
+			if (fTransaction.StatementFailed(outcome.errorNumber) == TransactionState::Note::RolledBackByDeadlock)
+				ReportTransaction("Because of the deadlock, the server has undone the whole transaction.");
+			else
+				SessionLost();
+			UpdateTransaction();
+		}
+		Question::Warn("Apply Changes", message + "\n\nYour changes are still in the grid.");
+		return;
+	}
+
+	for (const StatementResult& statement : outcome.results)
+		Record(statement);
+	fTransaction.EditsApplied(outcome.results);
+	UpdateTransaction();
+
+	// The server may have changed more than was typed, so the rows are read again
+	view->Grid()->AcceptEdits("the changes were saved");
+	view->SetPlan(EditableResult::ReadOnly("the changes were saved, but the rows were not read again"));
+	ReadAgain(view);
+}
+
+
+void
+SqlTabView::ReadAgain(ResultView* view)
+{
+	fReplacedResult = view->Result();
+	SessionSettings settings = Settings();
+	if (view->schema)
+		settings.schema = view->schema;
+	Start(SqlStatementSplitter::Split(view->Sql()), settings);
+}
+
+
+// #pragma mark - Transactions
+
+
+SessionSettings
+SqlTabView::Settings() const
+{
+	return { fSchema, fTransaction.IsAutoCommit(), fTransaction.HasPending() || fTransaction.IsExplicit() };
+}
+
+
+ScriptListener
+SqlTabView::NoteListener()
+{
+	ScriptListener listener;
+	listener.onNote = [this](const std::string& message) { onOutput({ "Connect", message, std::nullopt, false }); };
+	listener.onSessionLost = [this] { SessionLost(); };
+	return listener;
+}
+
+
+void
+SqlTabView::Perform(const std::string& status, std::function<void(DbSession&)> job,
+	std::function<void(const std::optional<SessionFailure>&)> done)
+{
+	fIsPerforming = true;
+	fIsStopping = false;
+	SetStatus(status);
+	UpdateButtons();
+	fSession->Perform(fTasks, Settings(), NoteListener(), std::move(job),
+		[this, done = std::move(done)](const std::optional<SessionFailure>& failure) {
+			fIsPerforming = false;
+			fIsStopping = false;
+			SetStatus("");
+			UpdateButtons();
+			if (failure && failure->isConnectionLost)
+				SessionLost();
+			done(failure);
+		});
+}
+
+
+void
+SqlTabView::EndTransaction(const std::string& statement, bool turnsAutoCommitOn, std::function<void()> then)
+{
+	const int count = fTransaction.PendingCount();
+	const bool isCommit = statement == "COMMIT";
+	Perform(isCommit ? "Committing…" : "Rolling back…",
+		[statement, turnsAutoCommitOn](DbSession& session) {
+			session.Execute(statement);
+			if (turnsAutoCommitOn)
+				session.Execute("SET autocommit = 1");
+		},
+		[this, statement, turnsAutoCommitOn, count, isCommit, then = std::move(then)](
+			const std::optional<SessionFailure>& failure) {
+			if (failure) {
+				onOutput({ statement, failure->message, std::nullopt, true });
+				UpdateTransaction();
+				Question::Warn(isCommit ? "Commit" : "Roll Back", failure->message);
+				return;
+			}
+			onOutput({ statement, NumberText::WithThousands(count) + (isCommit ? " statement(s) saved." : " statement(s) undone."),
+				std::nullopt, false });
+			fTransaction.Ended();
+			if (turnsAutoCommitOn)
+				fTransaction.SetAutoCommit(true);
+			UpdateTransaction();
+			if (then)
+				then();
+		});
+}
+
+
+void
+SqlTabView::Commit()
+{
+	if (!IsBusy() && fTransaction.IsActive())
+		EndTransaction("COMMIT", false);
+}
+
+
+void
+SqlTabView::Rollback()
+{
+	if (IsBusy() || !fTransaction.IsActive())
+		return;
+	if (fTransaction.HasPending() && !Question::Confirm("Roll Back", "Undo the "
+			+ NumberText::WithThousands(fTransaction.PendingCount()) + " uncommitted statement(s) of \"" + fBaseTitle
+			+ "\"? This cannot be undone.", "Roll back")) {
+		return;
+	}
+	EndTransaction("ROLLBACK", false);
+}
+
+
+SqlTabView::PendingAnswer
+SqlTabView::AskAboutPending(const std::string& title, const std::string& reason)
+{
+	const int answer = Question::Ask(title, "\"" + fBaseTitle + "\" has "
+		+ NumberText::WithThousands(fTransaction.PendingCount()) + " uncommitted statement(s). " + reason,
+		{ "Cancel", "Roll back", "Commit" });
+	return answer == 2 ? PendingAnswer::Commit : answer == 1 ? PendingAnswer::Rollback : PendingAnswer::Cancel;
+}
+
+
+void
+SqlTabView::SetAutoCommit(bool isAutoCommit)
+{
+	if (IsBusy() || isAutoCommit == fTransaction.IsAutoCommit()) {
+		UpdateTransaction();
+		return;
+	}
+
+	// The server would commit what is waiting, so the user decides first
+	if (isAutoCommit && fTransaction.HasPending()) {
+		const PendingAnswer answer
+			= AskAboutPending("Auto-commit", "What should happen to them before auto-commit is turned on?");
+		if (answer == PendingAnswer::Cancel)
+			UpdateTransaction();
+		else
+			EndTransaction(answer == PendingAnswer::Commit ? "COMMIT" : "ROLLBACK", true);
+		return;
+	}
+
+	// A session that is opened later starts with the mode of the tab
+	if (!fSession->IsOpen()) {
+		fTransaction.SetAutoCommit(isAutoCommit);
+		UpdateTransaction();
+		return;
+	}
+	const std::string statement = std::string("SET autocommit = ") + (isAutoCommit ? "1" : "0");
+	Perform("Changing the commit mode…", [statement](DbSession& session) { session.Execute(statement); },
+		[this, isAutoCommit](const std::optional<SessionFailure>& failure) {
+			if (failure)
+				Question::Warn("Auto-commit", failure->message);
+			else
+				fTransaction.SetAutoCommit(isAutoCommit);
+			UpdateTransaction();
+		});
+}
+
+
+void
+SqlTabView::ShowPending()
+{
+	if (IsBusy() || !fTransaction.HasPending())
+		return;
+	const int answer = ReviewWindow::Choose(Window(), "Uncommitted Changes",
+		"These statements of \"" + fBaseTitle + "\" wait in its transaction. Commit saves them, Roll back undoes them.",
+		FormatPending(fTransaction, LocalTimeText), { "Close", "Roll back", "Commit" });
+	if (answer == 1)
+		Rollback();
+	else if (answer == 2)
+		Commit();
+}
+
+
+void
+SqlTabView::ReportTransaction(const std::string& message, bool isError)
+{
+	onOutput({ "Transaction", message, std::nullopt, isError });
+}
+
+
+void
+SqlTabView::SessionLost()
+{
+	if (fTransaction.SessionLost()) {
+		ReportTransaction("The connection was lost, so the server has undone everything in this tab that was not "
+			"committed.");
+	}
+	UpdateTransaction();
+}
+
+
+void
+SqlTabView::UpdateTransaction()
+{
+	fAutoCommitBox->SetValue(fTransaction.IsAutoCommit() ? B_CONTROL_ON : B_CONTROL_OFF);
+	if (fTransaction.IsActive() == fTransactionBar->IsHidden(fTransactionBar))
+		fTransaction.IsActive() ? fTransactionBar->Show() : fTransactionBar->Hide();
+	std::string text = fTransaction.IsAutoCommit() ? "Transaction open" : "Manual commit";
+	text += fTransaction.HasPending()
+		? ": " + NumberText::WithThousands(fTransaction.PendingCount()) + " uncommitted statement(s)" : ": nothing to commit";
+	fTransactionText->SetText(text.c_str());
+	UpdateButtons();
 }
 
 
 void
 SqlTabView::UpdateButtons()
 {
-	const bool isIdle = !fIsRunning && !fIsChecking;
+	const bool isIdle = !IsBusy();
 	fExecuteAllButton->SetEnabled(isIdle);
 	fExecuteCurrentButton->SetEnabled(isIdle);
 	fExplainButton->SetEnabled(isIdle);
-	fStopButton->SetEnabled(fIsRunning && !fIsStopping);
+	fStopButton->SetEnabled((fIsRunning || fIsPerforming) && !fIsStopping);
+	fAutoCommitBox->SetEnabled(isIdle);
+	fPendingButton->SetEnabled(isIdle && fTransaction.HasPending());
+
+	// Also without changes: a SELECT keeps the transaction's view of the data until it ends
+	fRollbackButton->SetEnabled(isIdle);
+	fCommitButton->SetEnabled(isIdle);
 	fSchemaField->SetEnabled(isIdle);
 }
 
@@ -780,6 +1259,36 @@ SqlTabView::WriteFile(const std::string& path)
 void
 SqlTabView::AskToClose(std::function<void()> close)
 {
+	// Edits in the results
+	if (const int editCount = UnappliedEditCount(); editCount > 0 && !Question::Confirm("Close SQL Tab",
+			NumberText::WithThousands(editCount) + " row(s) in the results have changes that were not applied. Close the tab "
+			"and lose them?", "Close")) {
+		return;
+	}
+
+	// Changes that wait for COMMIT. The server undoes them when the session ends.
+	if (fTransaction.HasPending()) {
+		if (IsBusy()) {
+			if (!Question::Confirm("Close SQL Tab", "A statement is running, and uncommitted changes will be undone. Close the "
+					"tab?", "Close")) {
+				return;
+			}
+		} else {
+			const PendingAnswer answer
+				= AskAboutPending("Close SQL Tab", "What should happen to them before the tab is closed?");
+			if (answer == PendingAnswer::Cancel)
+				return;
+			if (answer == PendingAnswer::Commit) {
+				// The tab is closed by a message of its own, because this runs inside its task queue
+				EndTransaction("COMMIT", false, [this, close] {
+					fCloseAfterCommit = [this, close] { AskToClose(close); };
+					BMessenger(this).SendMessage(kMessageCloseNow);
+				});
+				return;
+			}
+		}
+	}
+
 	// Nothing to lose: no text, or the text is in its file
 	if (fFilePath ? !fIsModified : Ascii::Trim(fEditor->Text()).empty()) {
 		close();

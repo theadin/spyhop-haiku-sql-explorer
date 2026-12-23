@@ -164,6 +164,7 @@ if(HAIKU AND TARGET spyhop_db)
 		app/connection/ConnectionWindow.cpp
 		app/connection/ServerConnection.cpp
 		app/editor/SqlEditor.cpp
+		app/grid/CellEditor.cpp
 		app/grid/ResultGrid.cpp
 		app/home/HomeView.cpp
 		app/support/ClipboardText.cpp
@@ -196,6 +197,7 @@ if(HAIKU AND TARGET spyhop_db)
 	# Not part of ctest: they open windows and need a server
 	add_executable(app_tests
 		tests/app/CrashReport.cpp
+		tests/app/EditTests.cpp
 		tests/app/HomeTests.cpp
 		tests/app/TestApp.cpp
 		tests/app/WindowPicture.cpp

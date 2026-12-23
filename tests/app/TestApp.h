@@ -74,9 +74,10 @@ public:
 	// The questions that were asked, as "title: text"
 	std::vector<std::string> questions;
 
-	// The SQL that was shown for review, and what to answer
+	// The SQL that was shown for review, the number of the button to press (0 is Cancel), and what to change in it
 	std::vector<std::string> reviews;
-	bool isReviewAccepted = false;
+	int reviewAnswer = 0;
+	std::function<std::string(const std::string& sql)> reviewChange;
 
 	spyhop::MainWindow* window;
 	spyhop::WorkspaceView* workspace = nullptr;

@@ -367,7 +367,7 @@ TEST_CASE("Navigator: Drop shows the SQL first, and runs only when it is accepte
 	snooze(300000);
 	CHECK(tableCount() == "1");
 
-	open.isReviewAccepted = true;
+	open.reviewAnswer = 1;
 	open.Do([&] { open.workspace->DropObject(*FindRow(navigator, "spyhop_app_drop")); });
 	REQUIRE(open.WaitUntil([&] { return FindRow(navigator, "spyhop_app_drop") == nullptr; }));
 	CHECK(tableCount() == "0");

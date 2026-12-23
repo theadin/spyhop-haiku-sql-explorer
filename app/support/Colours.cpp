@@ -33,6 +33,27 @@ Error()
 	return IsDark() ? make_color(255, 120, 110) : make_color(190, 20, 20);
 }
 
+
+rgb_color
+Modified()
+{
+	return mix_color(ui_color(B_DOCUMENT_BACKGROUND_COLOR), make_color(255, 180, 0), IsDark() ? 70 : 75);
+}
+
+
+rgb_color
+Added()
+{
+	return mix_color(ui_color(B_DOCUMENT_BACKGROUND_COLOR), make_color(40, 190, 70), 60);
+}
+
+
+rgb_color
+Deleted()
+{
+	return mix_color(ui_color(B_DOCUMENT_BACKGROUND_COLOR), make_color(230, 50, 50), IsDark() ? 70 : 60);
+}
+
 } // namespace Colours
 
 

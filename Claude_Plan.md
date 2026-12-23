@@ -252,3 +252,11 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 - The icon is made by `tools/make-icon.js` after the Spyhop artwork.
 - **Tested:** the app starts from the unpacked package and loads its own driver; all window and database tests pass on the five servers with that driver. **Not tested:** installing the package (that needs the user's OK).
 - **Open for the user:** the licence of Spyhop itself. The package says "All rights reserved", because the C# app names no licence.
+
+### 2026-12-23: Editing results and manual commit
+
+- **Built:** editing the rows of a result, the review window with a script that can be changed, applying in one transaction (or behind a savepoint when one is open), Auto-commit, Commit, Roll back and the list of waiting statements.
+- **Tested from the Haiku PC on MySQL 8.0 and 8.4 and MariaDB 10.11 (without and with TLS) and 11.4:** 20 window tests, 8 of them new, and the database tests of `EditRunner`. They include errors in the middle, a script that would end the transaction, a lost connection, and closing a tab while its script runs.
+- **Decided:** text pasted into one selected cell goes in as it is, also with tabs and line breaks. A block needs more than one selected cell, as in the C# app.
+- **Fixed on the way:** every SQL tab has its own `TaskQueue`; before, answers for a closed tab could reach a view that was gone.
+- **Not tested:** real mouse and keyboard use.

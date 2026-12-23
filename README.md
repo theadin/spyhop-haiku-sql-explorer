@@ -30,9 +30,17 @@ A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB,
 - A result can be kept while you run other statements.
 - An output log, and a history of everything that was run on the connection.
 
+**Editing results**
+- When a SELECT reads one table and includes its primary key, its rows can be edited: type into cells, add and delete rows, paste values or blocks from a spreadsheet, set cells to NULL, or enter the current UTC time. A line above the rows says why a result is read-only. Computed columns are in italics and binary columns cannot be typed into.
+- Nothing is saved until you press "Apply changes". The SQL is shown first and can still be changed. All statements run in one transaction, and each one must find exactly one row, otherwise nothing is saved.
+
+**Transactions**
+- Every SQL tab starts in auto-commit mode. With "Auto-commit" off, changes wait until you press Commit or Roll back; the tab shows how many statements are waiting and can list them. START TRANSACTION in a script works the same way.
+- Closing a tab, a connection or the app asks first when something would be lost. After a lost connection the rest of a transaction is not run.
+
 Shortcuts use Haiku's Command key, which is Alt or Ctrl depending on your keymap.
 
-Editing results, the table designer and the administration pages come later.
+The table designer and the administration pages come later.
 
 **Good to know**
 - "Verify CA" also checks the host name, because the database driver has no setting in between.

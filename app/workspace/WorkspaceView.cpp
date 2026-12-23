@@ -24,6 +24,7 @@
 #include "core/sql/ObjectTemplates.h"
 #include "core/sql/SqlIdentifier.h"
 #include "core/store/TextFile.h"
+#include "core/text/NumberText.h"
 
 namespace spyhop {
 
@@ -191,6 +192,25 @@ WorkspaceView::Activated()
 }
 
 
+std::string
+WorkspaceView::UnsavedWork() const
+{
+	int editCount = 0;
+	int statementCount = 0;
+	for (int i = 0; i < fTabs->CountTabs(); i++) {
+		const SqlTabView* tab = dynamic_cast<SqlTabView*>(fTabs->ContentAt(i));
+		editCount += tab->UnappliedEditCount();
+		statementCount += tab->Transaction().PendingCount();
+	}
+	std::string text;
+	if (statementCount > 0)
+		text += "\n  • " + NumberText::WithThousands(statementCount) + " uncommitted statement(s) will be rolled back";
+	if (editCount > 0)
+		text += "\n  • " + NumberText::WithThousands(editCount) + " edited row(s) in the results will not be saved";
+	return text;
+}
+
+
 void
 WorkspaceView::Closing()
 {
@@ -239,6 +259,12 @@ WorkspaceView::HandleCommand(BMessage* message)
 			return true;
 		case kMessageExplain:
 			tab->Explain();
+			return true;
+		case kMessageCommit:
+			tab->Commit();
+			return true;
+		case kMessageRollback:
+			tab->Rollback();
 			return true;
 		case kMessageToggleComment:
 			tab->Editor()->ToggleComment();
@@ -290,7 +316,7 @@ WorkspaceView::AddTab(const std::string& sql, const std::optional<std::string>& 
 SqlTabView*
 WorkspaceView::AddTabWithState(const SqlTabState& state)
 {
-	SqlTabView* tab = new SqlTabView(fConnection, fTasks, state);
+	SqlTabView* tab = new SqlTabView(fConnection, state);
 	tab->onTitleChanged = [this, tab] {
 		UpdateTabTitle(tab);
 		if (tab == CurrentTab()) {
@@ -430,7 +456,7 @@ WorkspaceView::SetDefaultSchema(const std::string& schema)
 	fConnection->defaultSchema = schema;
 	for (int i = 0; i < fTabs->CountTabs(); i++) {
 		SqlTabView* tab = dynamic_cast<SqlTabView*>(fTabs->ContentAt(i));
-		if (!tab->IsRunning() && (tab == CurrentTab() || !tab->Schema()))
+		if (!tab->IsBusy() && (tab == CurrentTab() || !tab->Schema()))
 			tab->SetSchema(schema);
 	}
 }

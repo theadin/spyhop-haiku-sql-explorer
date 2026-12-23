@@ -41,7 +41,9 @@ public:
 		kMessageExplain = 'wexp',
 		kMessageToggleComment = 'wcmt',
 		kMessageDuplicateLine = 'wdup',
-		kMessageSuggest = 'wsug'
+		kMessageSuggest = 'wsug',
+		kMessageCommit = 'wcom',
+		kMessageRollback = 'wrol'
 	};
 
 	explicit WorkspaceView(const std::shared_ptr<ServerConnection>& connection);
@@ -53,6 +55,9 @@ public:
 
 	// The tab of this connection is shown
 	void Activated();
+
+	// What would be lost by closing the connection, as a text for the question; empty when nothing would
+	std::string UnsavedWork() const;
 
 	// Called before the view goes away: saves the session
 	void Closing();
