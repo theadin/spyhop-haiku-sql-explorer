@@ -110,3 +110,7 @@ The database tests and the window tests need real servers. `tests/servers.env.ex
 ## Third-party code
 
 See [third_party/README.md](third_party/README.md).
+
+## License
+
+Spyhop is under the [MIT license](LICENSE). The libraries it uses keep their own licenses.

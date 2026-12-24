@@ -251,7 +251,7 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 - `tools/package.sh` makes `dist/spyhop-0.1.0-1-x86_64.hpkg` (about 840 KB): program, driver, licences, Deskbar entry, icon. It needs Haiku R1/beta6, `scintilla` and `lexilla`.
 - The icon is made by `tools/make-icon.js` after the Spyhop artwork.
 - **Tested:** the app starts from the unpacked package and loads its own driver; all window and database tests pass on the five servers with that driver. **Not tested:** installing the package (that needs the user's OK).
-- **Open for the user:** the licence of Spyhop itself. The package says "All rights reserved", because the C# app names no licence.
+- **Licence (decided 2026-12-24):** Spyhop is under the MIT licence. The text is in `LICENSE`, and in `package/LICENSE-Spyhop` for the package.
 
 ### 2026-12-23: Editing results and manual commit
 
