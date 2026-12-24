@@ -19,6 +19,7 @@
 #include "app/dump/ExportPage.h"
 #include "app/dump/ImportPage.h"
 #include "app/support/Colours.h"
+#include "app/support/LoadingPanel.h"
 #include "app/support/Question.h"
 #include "app/support/ViewTools.h"
 #include "app/workspace/SqlTextWindow.h"
@@ -43,6 +44,7 @@ AdminPage::AdminPage(const std::string& title, const std::shared_ptr<ServerConne
 	fRefreshSeconds(AppServices::Get().settings.refreshSeconds),
 	fBar(new BGroupView(B_HORIZONTAL, B_USE_SMALL_SPACING)),
 	fContent(new BGroupView(B_VERTICAL, 6)),
+	fLoading(new LoadingPanel(fContent)),
 	fErrorView(new BStringView("error", "")),
 	fRefreshButton(new BButton("refresh", "Refresh", new BMessage(kMessageRefresh)))
 {
@@ -61,7 +63,7 @@ AdminPage::AdminPage(const std::string& title, const std::shared_ptr<ServerConne
 			.Add(automatic, 0)
 			.Add(fRefreshButton)
 		.End()
-		.Add(fContent, 10)
+		.Add(fLoading, 10)
 		.Add(fErrorView);
 	SetShown(fErrorView, false);
 
@@ -99,6 +101,7 @@ AdminPage::AttachedToWindow()
 		fRateMenu->SetTargetForItems(this);
 		StartTimer();
 	}
+	fLoading->Begin(LoadingText());
 	Load();
 }
 
@@ -154,7 +157,10 @@ void
 AdminPage::Answered()
 {
 	fPendingCount--;
-	if (IsBusy() || !fMustReload)
+	if (IsBusy())
+		return;
+	fLoading->End();
+	if (!fMustReload)
 		return;
 	fMustReload = false;
 	Load();

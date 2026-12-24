@@ -314,4 +314,10 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 
 - **Built:** `app/about/AboutWindow` instead of the alert, with the animation of the Windows app's About window. `core/about/SplashMotion` is the movement (a translation of `SplashThrobberMotion.cs`, with its tests), and `app/about/SplashView` draws it about 30 times a second while the window is open.
 - **Checked:** two window tests that need no server, and pictures of 18 moments of the leap.
-- **Differs from the C# app:** the picture is 96 pixels wide instead of 64 and grows with the font size. The author line and the first-run notice are not in the Haiku version, and the animation is not shown while a connection loads.
+- **Differs from the C# app:** the picture is 96 pixels wide instead of 64 and grows with the font size. The first-run notice is not in the Haiku version.
+
+### 2026-12-24: The author line, and the orca while something loads
+
+- **Built:** the author line in the About window. `app/support/LoadingPanel` holds a view and shows the orca and a text in its place while the server is asked, when that takes longer than 0.2 seconds. The administration, export and import pages use it for their first load, and the table designer for reading and applying. The connection list shows a small orca beside "Connecting to…".
+- **Differs from the C# app:** there the orca covers the whole tab, also at once and over the old content. While a connection is opened, the C# app shows no orca.
+- **Not tested:** it compiles without warnings and the core tests pass, but nobody has seen it run. The new window tests (`About:*`, `Loading:*`, and one each in `AdminTests.cpp` and `DesignerTests.cpp`) are written and have not been run. The last two need the test servers.

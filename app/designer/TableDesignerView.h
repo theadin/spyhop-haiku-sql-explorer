@@ -23,6 +23,7 @@ class BTextControl;
 namespace spyhop {
 
 class EditTable;
+class LoadingPanel;
 class ServerConnection;
 class SqlEditor;
 class TabPanel;
@@ -87,6 +88,7 @@ public:
 	EditTable* ForeignKeys() const { return fForeignKeys; }
 	SqlEditor* TriggerEditor() const { return fTriggerEditor; }
 	TabPanel* Pages() const { return fPages; }
+	LoadingPanel* Loading() const { return fLoading; }
 	void SelectTrigger(int trigger);
 
 private:
@@ -111,6 +113,7 @@ private:
 	void ShowCounts();
 	void ShowTriggers();
 	void ShowTrigger();
+	// The status is also shown on the covered pages while it is busy
 	void SetBusy(bool isBusy, const std::string& status);
 
 	// Takes over what is still in the controls. False when a cell has a text that cannot be used.
@@ -148,6 +151,9 @@ private:
 	BTextControl* fCommentBox;
 	BTextControl* fAutoIncrementBox;
 	TabPanel* fPages;
+
+	// Covers the pages while the server is busy
+	LoadingPanel* fLoading;
 	EditTable* fColumns;
 	EditTable* fIndexes;
 	EditTable* fForeignKeys;

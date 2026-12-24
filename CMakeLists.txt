@@ -235,6 +235,7 @@ if(HAIKU AND TARGET spyhop_db)
 		app/support/Colours.cpp
 		app/support/ContextMenuFilter.cpp
 		app/support/FindBar.cpp
+		app/support/LoadingPanel.cpp
 		app/support/ModalWindow.cpp
 		app/support/ChoiceWindow.cpp
 		app/support/PasswordStore.cpp

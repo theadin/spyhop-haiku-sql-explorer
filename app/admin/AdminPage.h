@@ -23,6 +23,8 @@ class BStringView;
 
 namespace spyhop {
 
+class LoadingPanel;
+
 // What the administration pages have in common: a bar with a Refresh button, reading from the server, a line for errors,
 // and changes that the user reviews first
 class AdminPage : public BGroupView, public WorkspaceDocument {
@@ -35,6 +37,9 @@ public:
 
 	// True while the server is asked
 	bool IsBusy() const { return fPendingCount > 0; }
+
+	// Covers the content until everything was read once. After that the page is read again without covering it.
+	LoadingPanel* Loading() const { return fLoading; }
 
 	// The error of the last question, or empty
 	const std::string& Error() const { return fError; }
@@ -58,6 +63,9 @@ protected:
 
 	// Asks the server for the content
 	virtual void Load() = 0;
+
+	// What is said meanwhile, the first time
+	virtual std::string LoadingText() const { return "Loading…"; }
 
 	// Asks the server. The page is only told when there is an answer; an error is shown in the line at the bottom.
 	template<typename Answer>
@@ -108,6 +116,7 @@ private:
 
 	BGroupView* fBar;
 	BGroupView* fContent;
+	LoadingPanel* fLoading;
 	BStringView* fErrorView;
 	BButton* fRefreshButton;
 

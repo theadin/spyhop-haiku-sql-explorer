@@ -33,6 +33,7 @@ public:
 
 protected:
 	void Load() override;
+	std::string LoadingText() const override { return "Loading tables…"; }
 	void RunningChanged() override;
 	std::string SuggestedName() const override;
 

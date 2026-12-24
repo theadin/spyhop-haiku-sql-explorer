@@ -46,6 +46,7 @@ public:
 
 protected:
 	void Load() override;
+	std::string LoadingText() const override { return "Loading accounts…"; }
 
 private:
 	struct ServerData {

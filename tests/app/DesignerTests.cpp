@@ -10,6 +10,8 @@
 #include "app/editor/SqlEditor.h"
 #include "app/grid/CellEditor.h"
 #include "app/grid/EditTable.h"
+#include "app/connection/ServerConnection.h"
+#include "app/support/LoadingPanel.h"
 #include "app/support/TabPanel.h"
 #include "app/workspace/LogViews.h"
 #include "app/workspace/SqlTabView.h"
@@ -52,6 +54,21 @@ ColumnNames(const TableDesignerView* designer)
 }
 
 } // namespace
+
+
+TEST_CASE("Designer: the pages are covered while the table is read")
+{
+	OpenWorkspace open("designer loading");
+	TableDesignerView* designer = nullptr;
+	open.Do([&] {
+		open.workspace->Connection().Post([](ServerConnection&) { snooze(1500000); });
+		designer = open.workspace->OpenDesigner(Server().profile.defaultSchema.value(), std::nullopt);
+	});
+	CHECK(open.WaitUntil([&] { return designer->Loading()->IsCovered(); }, 1));
+	open.Do([&] { CHECK(designer->IsBusy()); });
+	CHECK(open.WaitUntil([&] { return !designer->IsBusy(); }));
+	open.Do([&] { CHECK_FALSE(designer->Loading()->IsCovered()); });
+}
 
 
 TEST_CASE("Designer: a new table is made, then changed")

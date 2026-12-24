@@ -27,6 +27,7 @@ public:
 
 protected:
 	void Load() override;
+	std::string LoadingText() const override { return "Loading connections…"; }
 
 private:
 	const ServerProcess* Selected() const;

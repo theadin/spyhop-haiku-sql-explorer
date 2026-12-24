@@ -19,6 +19,7 @@
 #include "app/connection/ServerConnection.h"
 #include "app/editor/SqlEditor.h"
 #include "app/grid/EditTable.h"
+#include "app/support/LoadingPanel.h"
 #include "app/support/Question.h"
 #include "app/support/TabPanel.h"
 #include "app/support/TaskQueue.h"
@@ -197,6 +198,7 @@ TableDesignerView::TableDesignerView(const std::shared_ptr<ServerConnection>& co
 	fCommentBox(new BTextControl("comment", "Comment:", "", new BMessage(kMessageOption))),
 	fAutoIncrementBox(new BTextControl("auto increment", "Auto-increment:", "", new BMessage(kMessageOption))),
 	fPages(new TabPanel("designer pages")),
+	fLoading(new LoadingPanel(fPages)),
 	fTriggerList(new BOutlineListView("trigger list")),
 	fTriggerEditor(new SqlEditor("trigger")),
 	fStatus(new BStringView("status", "")),
@@ -266,7 +268,7 @@ TableDesignerView::TableDesignerView(const std::shared_ptr<ServerConnection>& co
 			.Add(fCollationField->CreateLabelLayoutItem(), 4, 1)
 			.Add(fCollationField->CreateMenuBarLayoutItem(), 5, 1)
 		.End()
-		.Add(fPages, 1)
+		.Add(fLoading, 1)
 		.AddGroup(B_HORIZONTAL)
 			.Add(fStatus, 1)
 			.Add(fPreviewButton)
@@ -659,6 +661,7 @@ TableDesignerView::SetBusy(bool isBusy, const std::string& status)
 	fPreviewButton->SetEnabled(isEditable);
 	fApplyButton->SetEnabled(isEditable);
 	fRevertButton->SetEnabled(!isBusy);
+	isBusy ? fLoading->Begin(status) : fLoading->End();
 }
 
 

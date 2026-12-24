@@ -78,7 +78,8 @@ A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB,
 Shortcuts use Haiku's Command key, which is Alt or Ctrl depending on your keymap.
 
 **About Spyhop** (Help menu)
-- The version, and the orca of the icon leaping out of the sea.
+- The version and the author, and the orca of the icon leaping out of the sea.
+- The orca also leaps while a connection is opened, while a page of the Server menu loads for the first time, and while the table designer reads or changes a table.
 
 **Good to know**
 - "Verify CA" also checks the host name, because the database driver has no setting in between.

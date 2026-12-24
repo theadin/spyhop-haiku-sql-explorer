@@ -18,6 +18,8 @@
 #include "app/admin/VariablesPage.h"
 #include "app/editor/SqlEditor.h"
 #include "app/grid/EditTable.h"
+#include "app/connection/ServerConnection.h"
+#include "app/support/LoadingPanel.h"
 #include "app/support/TabPanel.h"
 #include "app/support/TextPrompt.h"
 #include "app/workspace/WorkspaceView.h"
@@ -101,6 +103,37 @@ IsVisible(BView* page, BView* part)
 }
 
 } // namespace
+
+
+TEST_CASE("Administration: a page is covered while its first content loads")
+{
+	OpenWorkspace open("loading", AdminServer());
+	AdminPage* page = nullptr;
+	open.Do([&] {
+		// Something slow that the page has to wait for
+		open.workspace->Connection().Post([](ServerConnection&) { snooze(1500000); });
+		page = open.workspace->OpenAdminPage(AdminPageKind::Variables);
+	});
+	CHECK(open.WaitUntil([&] { return page->Loading()->IsCovered(); }, 1));
+	open.Do([&] {
+		CHECK(page->IsBusy());
+		CHECK(page->Loading()->Text() == "Loading variables…");
+	});
+	CHECK(open.WaitUntil([&] { return !page->IsBusy(); }));
+	open.Do([&] { CHECK_FALSE(page->Loading()->IsCovered()); });
+
+	// Reading it again leaves the page as it is
+	open.Do([&] {
+		open.workspace->Connection().Post([](ServerConnection&) { snooze(600000); });
+		page->Reload();
+	});
+	bool wasCovered = false;
+	CHECK(open.WaitUntil([&] {
+		wasCovered = wasCovered || page->Loading()->IsCovered();
+		return !page->IsBusy();
+	}));
+	CHECK_FALSE(wasCovered);
+}
 
 
 TEST_CASE("Administration: the server status is read again and again")

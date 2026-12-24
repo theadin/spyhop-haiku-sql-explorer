@@ -297,7 +297,7 @@ MainWindow::FindPasswordAndConnect(const ConnectionProfile& profile, const Conne
 		AskPasswordAndConnect(profile, connected);
 		return;
 	}
-	fHome->SetStatus("Reading the password of " + profile.name + "…");
+	fHome->ShowProgress("Reading the password of " + profile.name + "…");
 	RunInBackground([this, tasks = fTasks, profile, connected] {
 		const std::optional<std::string> password = AppServices::Get().passwords.Load(profile.id);
 		tasks->Post([this, profile, password, connected] {
@@ -313,13 +313,14 @@ MainWindow::FindPasswordAndConnect(const ConnectionProfile& profile, const Conne
 void
 MainWindow::AskPasswordAndConnect(const ConnectionProfile& profile, const Connected& connected)
 {
+	// Nothing is loading while the user types
+	fHome->SetStatus("");
 	bool shouldSave = profile.storePassword;
 	const std::optional<std::string> password = PasswordWindow::Ask(this, profile, shouldSave);
 	if (password) {
 		Connect(profile, *password, shouldSave, connected);
 		return;
 	}
-	fHome->SetStatus("");
 	if (connected)
 		connected(nullptr, std::nullopt);
 }
@@ -328,7 +329,7 @@ MainWindow::AskPasswordAndConnect(const ConnectionProfile& profile, const Connec
 void
 MainWindow::Connect(const ConnectionProfile& profile, const std::string& password, bool savePassword, Connected connected)
 {
-	fHome->SetStatus("Connecting to " + profile.name + "…");
+	fHome->ShowProgress("Connecting to " + profile.name + "…");
 	RunInBackground([this, tasks = fTasks, profile, password, savePassword, connected] {
 		try {
 			const std::shared_ptr<ServerConnection> connection = ServerConnection::Open(profile, password);

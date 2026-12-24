@@ -26,9 +26,6 @@ constexpr uint32 kMessageNextFrame = 'spnf';
 // About 30 frames a second
 constexpr std::chrono::milliseconds kFrameTime(33);
 
-// The side of the picture, for the standard font size
-constexpr int32 kSize = 96;
-
 constexpr rgb_color kSkyTop = { 0x1D, 0x5F, 0xB4, 255 };
 constexpr rgb_color kSkyBottom = { 0x6F, 0xB6, 0xEE, 255 };
 constexpr rgb_color kWaterTop = { 0x17, 0x67, 0xC4, 255 };
@@ -461,17 +458,17 @@ Painter::DrawDrops()
 // #pragma mark - SplashView
 
 
-SplashView::SplashView()
+SplashView::SplashView(int32 size)
 	:
 	BView("splash", B_WILL_DRAW),
 	fStart(system_time())
 {
 	// The frame covers the whole view, so nothing has to be drawn behind it
 	SetViewColor(B_TRANSPARENT_COLOR);
-	const BSize size = BControlLook::ComposeIconSize(kSize);
-	SetExplicitSize(size);
+	const BSize scaledSize = BControlLook::ComposeIconSize(size);
+	SetExplicitSize(scaledSize);
 
-	fFrame = std::make_unique<BBitmap>(BRect(B_ORIGIN, size), B_BITMAP_ACCEPTS_VIEWS, B_RGB32);
+	fFrame = std::make_unique<BBitmap>(BRect(B_ORIGIN, scaledSize), B_BITMAP_ACCEPTS_VIEWS, B_RGB32);
 	if (fFrame->InitCheck() == B_OK) {
 		fFrameView = new BView(fFrame->Bounds(), "frame", B_FOLLOW_NONE, B_WILL_DRAW | B_SUBPIXEL_PRECISE);
 		fFrame->AddChild(fFrameView);
@@ -489,6 +486,27 @@ void
 SplashView::AttachedToWindow()
 {
 	BView::AttachedToWindow();
+	if (fIsRunning)
+		StartClock();
+}
+
+
+void
+SplashView::SetRunning(bool isRunning)
+{
+	if (isRunning == fIsRunning)
+		return;
+	fIsRunning = isRunning;
+	if (!isRunning)
+		StopClock();
+	else if (Window() != nullptr)
+		StartClock();
+}
+
+
+void
+SplashView::StartClock()
+{
 	fIsStopping = false;
 	fIsFramePending = false;
 	fClock = std::thread([this, messenger = BMessenger(this)] {

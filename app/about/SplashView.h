@@ -12,17 +12,21 @@
 namespace spyhop {
 
 // A small picture of the sea in which the orca of the app's icon leaps out of the water and dives back in, over and over.
-// SplashMotion works out the movement, and this class draws it. It moves while it is in a window. The picture has its own
-// fixed colours, like an icon.
+// SplashMotion works out the movement, and this class draws it. It moves while it is in a window, unless it is paused. The
+// picture has its own fixed colours, like an icon.
 class SplashView : public BView {
 public:
-	SplashView();
+	// The side of the picture, for the standard font size
+	explicit SplashView(int32 size = 96);
 	~SplashView() override;
 
 	void AttachedToWindow() override;
 	void DetachedFromWindow() override;
 	void MessageReceived(BMessage* message) override;
 	void Draw(BRect updateRect) override;
+
+	// A picture that is not shown should not run, because it would use the processor for nothing
+	void SetRunning(bool isRunning);
 
 	// Draws one moment of the animation into a square at the top left of a view
 	static void DrawMoment(BView* view, float size, double seconds);
@@ -31,12 +35,14 @@ public:
 	int FrameCount() const { return fFrameCount; }
 
 private:
+	void StartClock();
 	void StopClock();
 
 	// The frame is drawn here first, so the screen never shows half of one. The view belongs to the bitmap.
 	std::unique_ptr<BBitmap> fFrame;
 	BView* fFrameView = nullptr;
 	const bigtime_t fStart;
+	bool fIsRunning = true;
 	int fFrameCount = 0;
 
 	// The thread that asks for the next frame. Haiku's own timers are too slow for a smooth movement.

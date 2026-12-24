@@ -29,6 +29,7 @@ public:
 
 protected:
 	void Load() override;
+	std::string LoadingText() const override { return "Loading schemas…"; }
 	void RunningChanged() override;
 
 private:

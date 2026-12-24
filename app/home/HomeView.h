@@ -15,6 +15,8 @@ class BStringView;
 
 namespace spyhop {
 
+class SplashView;
+
 // The first tab: the list of saved connections, which can be created, edited, moved and opened
 class HomeView : public BGroupView {
 public:
@@ -31,8 +33,12 @@ public:
 	// Remembers that the password of a connection is now saved
 	void SetPasswordStored(const std::string& connectionId);
 
-	// The line below the list, for example "Connecting to Local…"
+	// The line below the list
 	void SetStatus(const std::string& text, bool isError = false);
+
+	// The same for something that takes time, for example "Connecting to Local…". The small orca beside it leaps until the
+	// next SetStatus. The list can be used meanwhile.
+	void ShowProgress(const std::string& text);
 
 	// ---- The commands of the buttons and the menu ----
 
@@ -60,6 +66,7 @@ private:
 	std::vector<ConnectionProfile> fProfiles;
 	BColumnListView* fList;
 	BStringView* fStatus;
+	SplashView* fSplash;
 	BButton* fEditButton;
 	BButton* fDuplicateButton;
 	BButton* fDeleteButton;

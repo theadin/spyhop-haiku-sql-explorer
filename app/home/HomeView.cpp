@@ -10,9 +10,11 @@
 #include <StringView.h>
 
 #include "app/AppServices.h"
+#include "app/about/SplashView.h"
 #include "app/connection/ConnectionWindow.h"
 #include "app/support/ContextMenuFilter.h"
 #include "app/support/Question.h"
+#include "app/support/ViewTools.h"
 #include "app/support/Worker.h"
 
 namespace spyhop {
@@ -27,6 +29,9 @@ constexpr uint32 kMessageOpen = 'copn';
 constexpr uint32 kMessageMoveUp = 'cmup';
 constexpr uint32 kMessageMoveDown = 'cmdn';
 constexpr uint32 kMessageSelectionChanged = 'csel';
+
+// The side of the orca beside the status, for the standard font size
+constexpr int32 kSplashSize = 32;
 
 // The columns of the list
 enum {
@@ -71,6 +76,12 @@ HomeView::HomeView()
 	fStatus->SetExplicitMaxSize(BSize(B_SIZE_UNLIMITED, B_SIZE_UNSET));
 	fStatus->SetTruncation(B_TRUNCATE_END);
 
+	// Its place stays free while it is hidden, so the list does not change its height
+	fSplash = new SplashView(kSplashSize);
+	fSplash->SetRunning(false);
+	SetShown(fSplash, false);
+	const float splashHeight = fSplash->PreferredSize().height;
+
 	// The buttons
 	BButton* newButton = new BButton("new", "New…", new BMessage(kMessageNew));
 	fEditButton = new BButton("edit", "Edit…", new BMessage(kMessageEdit));
@@ -81,7 +92,11 @@ HomeView::HomeView()
 	BLayoutBuilder::Group<>(this, B_VERTICAL, B_USE_DEFAULT_SPACING)
 		.SetInsets(B_USE_WINDOW_SPACING)
 		.Add(fList)
-		.Add(fStatus)
+		.AddGroup(B_HORIZONTAL, B_USE_SMALL_SPACING)
+			.Add(fSplash)
+			.Add(fStatus)
+			.Add(BSpaceLayoutItem::CreateVerticalStrut(splashHeight))
+		.End()
 		.AddGroup(B_HORIZONTAL)
 			.Add(newButton)
 			.Add(fEditButton)
@@ -164,6 +179,17 @@ HomeView::SetStatus(const std::string& text, bool isError)
 	fStatus->SetHighUIColor(isError ? B_FAILURE_COLOR : B_PANEL_TEXT_COLOR);
 	fStatus->SetText(text.c_str());
 	fStatus->SetToolTip(text.c_str());
+	SetShown(fSplash, false);
+	fSplash->SetRunning(false);
+}
+
+
+void
+HomeView::ShowProgress(const std::string& text)
+{
+	SetStatus(text);
+	SetShown(fSplash, true);
+	fSplash->SetRunning(true);
 }
 
 
