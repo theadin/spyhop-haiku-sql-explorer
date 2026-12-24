@@ -1,12 +1,11 @@
 #include "app/SpyhopApp.h"
 
-#include <Alert.h>
 #include <Entry.h>
 #include <FindDirectory.h>
 #include <Path.h>
-#include <String.h>
 
 #include "app/MainWindow.h"
+#include "app/about/AboutWindow.h"
 #include "core/AppInfo.h"
 
 namespace spyhop {
@@ -45,14 +44,19 @@ SpyhopApp::ReadyToRun()
 void
 SpyhopApp::AboutRequested()
 {
-	BString text;
-	text.SetToFormat("%s\nVersion %s\n\nA desktop client for MySQL and MariaDB.", AppInfo::kDisplayName,
-		AppInfo::kVersion);
+	// One that is already open
+	if (fAboutWindow.LockTarget()) {
+		BLooper* looper = nullptr;
+		fAboutWindow.Target(&looper);
+		static_cast<BWindow*>(looper)->Activate();
+		looper->Unlock();
+		return;
+	}
 
-	// Passing null to Go() shows the alert without blocking the app. The alert deletes itself.
-	BAlert* alert = new BAlert("About Spyhop", text.String(), "OK");
-	alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
-	alert->Go(nullptr);
+	// The window deletes itself when it is closed
+	AboutWindow* window = new AboutWindow();
+	fAboutWindow = BMessenger(window);
+	window->Show();
 }
 
 } // namespace spyhop

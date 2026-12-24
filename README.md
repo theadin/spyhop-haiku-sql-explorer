@@ -77,6 +77,9 @@ A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB,
 
 Shortcuts use Haiku's Command key, which is Alt or Ctrl depending on your keymap.
 
+**About Spyhop** (Help menu)
+- The version, and the orca of the icon leaping out of the sea.
+
 **Good to know**
 - "Verify CA" also checks the host name, because the database driver has no setting in between.
 - MariaDB 11.4 and later can make a certificate of their own. The driver trusts it when the server proves with your password that the certificate is its own, so the verifying modes accept it. That needs a login with a password.

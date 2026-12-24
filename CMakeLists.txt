@@ -32,6 +32,7 @@ add_compile_options(-fno-omit-frame-pointer)
 # ---- Portable core ----
 
 add_library(spyhop_core STATIC
+	core/about/SplashMotion.cpp
 	core/admin/AdminSql.cpp
 	core/admin/Privileges.cpp
 	core/admin/ServerAdmin.cpp
@@ -145,6 +146,7 @@ add_executable(core_tests
 	tests/core/SelectAnalyzerTests.cpp
 	tests/core/ServerVersionTests.cpp
 	tests/core/SnippetTests.cpp
+	tests/core/SplashMotionTests.cpp
 	tests/core/SqlCompletionContextTests.cpp
 	tests/core/SqlCompletionTests.cpp
 	tests/core/SqlLimitTests.cpp
@@ -203,6 +205,8 @@ if(HAIKU AND TARGET spyhop_db)
 		app/AppServices.cpp
 		app/MainWindow.cpp
 		app/SpyhopApp.cpp
+		app/about/AboutWindow.cpp
+		app/about/SplashView.cpp
 		app/admin/AccountWindow.cpp
 		app/admin/AdminPage.cpp
 		app/admin/ChartView.cpp
@@ -262,6 +266,7 @@ if(HAIKU AND TARGET spyhop_db)
 
 	# Not part of ctest: they open windows and need a server
 	add_executable(app_tests
+		tests/app/AboutTests.cpp
 		tests/app/AdminTests.cpp
 		tests/app/CrashReport.cpp
 		tests/app/DumpTests.cpp

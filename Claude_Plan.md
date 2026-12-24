@@ -309,3 +309,9 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 - **Differs from the C# app:** results are found by the name of their SQL tab too, not only by its place; closing a connection deletes its kept results.
 - **Seen once:** Haiku's own window server (`app_server`, `EventDispatcher::_EventLoop`) crashed between two test runs, and the PC had to be restarted. It did not happen again in the next runs. The cause is not known.
 - **Not tested:** passwords from the key store when connections are opened again, and real mouse and keyboard use.
+
+### 2026-12-24: The leaping orca in the About window
+
+- **Built:** `app/about/AboutWindow` instead of the alert, with the animation of the Windows app's About window. `core/about/SplashMotion` is the movement (a translation of `SplashThrobberMotion.cs`, with its tests), and `app/about/SplashView` draws it about 30 times a second while the window is open.
+- **Checked:** two window tests that need no server, and pictures of 18 moments of the leap.
+- **Differs from the C# app:** the picture is 96 pixels wide instead of 64 and grows with the font size. The author line and the first-run notice are not in the Haiku version, and the animation is not shown while a connection loads.
