@@ -311,4 +311,13 @@ if(HAIKU AND TARGET spyhop_db)
 		COMMAND mimeset -f $<TARGET_FILE:Spyhop>
 		COMMENT "Adding the resources to Spyhop"
 		VERBATIM)
+
+	# Makes videos of the app. Only built when it is asked for: cmake --build BUILD_FOLDER --target recorder
+	add_executable(recorder EXCLUDE_FROM_ALL tools/recorder/Recorder.cpp)
+	target_link_libraries(recorder PRIVATE spyhop_app spyhop_warnings game)
+	add_custom_command(TARGET recorder POST_BUILD
+		COMMAND xres -o $<TARGET_FILE:recorder> ${CMAKE_CURRENT_BINARY_DIR}/Spyhop.rsrc
+		COMMAND mimeset -f $<TARGET_FILE:recorder>
+		VERBATIM)
+	add_dependencies(recorder Spyhop)
 endif()

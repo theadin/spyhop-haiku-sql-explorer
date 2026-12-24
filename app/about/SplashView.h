@@ -28,6 +28,9 @@ public:
 	// A picture that is not shown should not run, because it would use the processor for nothing
 	void SetRunning(bool isRunning);
 
+	// Where the time comes from. The recorder in tools/recorder has a clock of its own, which waits for each picture.
+	static bigtime_t (*clock)();
+
 	// Draws one moment of the animation into a square at the top left of a view
 	static void DrawMoment(BView* view, float size, double seconds);
 

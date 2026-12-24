@@ -458,10 +458,13 @@ Painter::DrawDrops()
 // #pragma mark - SplashView
 
 
+bigtime_t (*SplashView::clock)() = system_time;
+
+
 SplashView::SplashView(int32 size)
 	:
 	BView("splash", B_WILL_DRAW),
-	fStart(system_time())
+	fStart(clock())
 {
 	// The frame covers the whole view, so nothing has to be drawn behind it
 	SetViewColor(B_TRANSPARENT_COLOR);
@@ -567,7 +570,7 @@ SplashView::Draw(BRect)
 	// The corners show the background of the window
 	fFrameView->SetHighColor(ui_color(B_PANEL_BACKGROUND_COLOR));
 	fFrameView->FillRect(fFrameView->Bounds());
-	DrawMoment(fFrameView, fFrame->Bounds().Width() + 1, (system_time() - fStart) / 1e6);
+	DrawMoment(fFrameView, fFrame->Bounds().Width() + 1, (clock() - fStart) / 1e6);
 	fFrameView->Sync();
 	fFrame->Unlock();
 	DrawBitmap(fFrame.get(), B_ORIGIN);
