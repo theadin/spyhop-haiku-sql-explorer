@@ -8,6 +8,7 @@
 #include <sys/time.h>
 
 #include <mysql.h>
+#include <openssl/err.h>
 
 namespace spyhop {
 
@@ -36,6 +37,15 @@ Poll(int socket, bool isRead, int timeout)
 thread_local ServerWait::Scope* ServerWait::sScope = nullptr;
 
 
+// OpenSSL keeps errors in a list per thread, not per connection, and the driver never empties it. Closing a broken connection
+// leaves one there, and the next connection of the thread would be taken for broken as soon as it has to wait.
+static void
+ForgetOldEncryptionErrors()
+{
+	ERR_clear_error();
+}
+
+
 // #pragma mark - Scope
 
 
@@ -47,6 +57,7 @@ ServerWait::Scope::Scope(const Signals& signals, bool isEncrypted, std::optional
 	fOuter(sScope)
 {
 	sScope = this;
+	ForgetOldEncryptionErrors();
 }
 
 
@@ -55,6 +66,7 @@ ServerWait::Scope::Scope()
 	fOuter(sScope)
 {
 	sScope = this;
+	ForgetOldEncryptionErrors();
 }
 
 

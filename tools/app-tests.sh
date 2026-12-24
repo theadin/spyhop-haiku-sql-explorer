@@ -41,10 +41,18 @@ for server in $TEST_SERVERS; do
 	first=no
 done
 wait
+
+# The screen saver covers every window, and Haiku does not draw covered windows. The tests that watch an animation would only
+# fail then, so they are left out, and that counts as a failure of the whole run.
+alone=clipboard,screen
+if ps -a | grep -v grep | grep -q screen_blanker; then
+	alone=clipboard
+	echo "NOT RUN: the test suite 'screen', because the screen saver is on. Move the mouse of the Haiku PC and start again." > screensaver.failed
+fi
 for server in $TEST_SERVERS; do
 	name=\${server%%:*}
 	case " $(echo $wanted) " in *" \$name "*) ;; *) continue ;; esac
-	run \$name.clipboard.log '-ts=clipboard,screen'
+	run \$name.clipboard.log "-ts=\$alone"
 	echo "===== \$name"
 	cat \$name.log \$name.clipboard.log
 done

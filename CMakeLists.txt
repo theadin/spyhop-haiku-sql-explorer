@@ -180,6 +180,11 @@ if(EXISTS ${SPYHOP_MARIADB}/develop/headers/mysql.h)
 		core/db/ServerWait.cpp
 	)
 	target_include_directories(spyhop_db SYSTEM PRIVATE ${SPYHOP_MARIADB}/develop/headers)
+
+	# The driver's encryption library, with the headers that the driver was built with (see tools/build-connector.sh)
+	find_library(SPYHOP_CRYPTO NAMES libcrypto.so.3 crypto PATHS /boot/system/lib REQUIRED)
+	target_include_directories(spyhop_db SYSTEM PRIVATE ${SPYHOP_MARIADB}/../sysroot/develop/headers)
+	target_link_libraries(spyhop_db PRIVATE ${SPYHOP_CRYPTO})
 	target_link_libraries(spyhop_db PUBLIC spyhop_core PRIVATE spyhop_warnings ${SPYHOP_MARIADB}/lib/libmariadb.so.3)
 
 	# Haiku has the socket functions in a library of their own

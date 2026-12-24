@@ -18,12 +18,14 @@
 #include "core/model/ConnectionProfile.h"
 
 // Passes connections on to a server, until it is told to go silent. Then the connections stay open but nothing gets through
-// any more, in either direction and without an error, like behind a router that has forgotten them.
+// any more, in either direction and without an error, like behind a router that has forgotten them. With a delay it is like
+// a server far away: everything takes that much longer in each direction.
 class SilentRelay {
 public:
-	explicit SilentRelay(const spyhop::ConnectionProfile& target)
+	explicit SilentRelay(const spyhop::ConnectionProfile& target, std::chrono::milliseconds delay = {})
 		:
-		fTarget(target)
+		fTarget(target),
+		fDelay(delay)
 	{
 		fListener = socket(AF_INET, SOCK_STREAM, 0);
 		sockaddr_in address{};
@@ -99,6 +101,7 @@ private:
 				if (ends[i].revents == 0 || index < fSilentCount)
 					continue;
 				const ssize_t size = recv(ends[i].fd, buffer.data(), buffer.size(), 0);
+				std::this_thread::sleep_for(fDelay);
 				isOpen = size > 0 && SendAll(ends[1 - i].fd, buffer.data(), size, index);
 			}
 		}
@@ -144,6 +147,7 @@ private:
 	}
 
 	const spyhop::ConnectionProfile fTarget;
+	const std::chrono::milliseconds fDelay;
 	int fListener = -1;
 	int fPort = 0;
 	std::atomic<bool> fIsQuitting{ false };

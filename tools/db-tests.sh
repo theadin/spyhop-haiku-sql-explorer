@@ -32,7 +32,7 @@ export SPYHOP_TEST_PASSWORD='$TEST_PASSWORD' SPYHOP_TEST_SCHEMA='$TEST_SCHEMA'
 export SPYHOP_TEST_ADMIN_USER='$TEST_ADMIN_USER' SPYHOP_TEST_ADMIN_PASSWORD='$TEST_ADMIN_PASSWORD'
 logs=\$(mktemp -d)
 
-# Eleven runs for each server, all at the same time: the slow tests, which do not get in each other's way, and everything
+# Twelve runs for each server, all at the same time: the slow tests, which do not get in each other's way, and everything
 # else. A run that hangs is ended after a minute and a half.
 start() {
 	log="\$logs/\$name.\$1"
@@ -47,17 +47,18 @@ for server in $TEST_SERVERS; do
 	name=\${server%%:*}
 	portAndTls=\${server#*:}
 	export SPYHOP_TEST_PORT=\${portAndTls%:*} SPYHOP_TEST_TLS=\${portAndTls#*:}
-	start 1 -tce='Stop:*,Execute: the row limit*,Admin: every privilege*,Dump:*,Dead connection:*'
+	start 1 -tce='Stop:*,Execute: the row limit*,Admin: every privilege*,Dump:*,Dead connection:*,Distant server:*'
 	start 2 -tc='Stop:*'
 	start 3 -tc='Execute: the row limit*'
 	start 4 -tc='Admin: every privilege*'
 	start 5 -tc='Dump:*'
-	start 6 -tc='*the test before*,*own queries*'
+	start 6 -tc='*the test before*,*own queries*,*does not harm*'
 	start 7 -tc='Dead connection: a long*'
 	start 8 -tc='*network is gone'
 	start 9 -tc='*only this connection*'
 	start 10 -tc='*rows that arrived'
 	start 11 -tc='*large statement'
+	start 12 -tc='Distant server:*'
 done
 wait
 
@@ -65,9 +66,9 @@ wait
 failed=0
 for server in $TEST_SERVERS; do
 	name=\${server%%:*}
-	for run in 1 2 3 4 5 6 7 8 9 10 11; do
+	for run in 1 2 3 4 5 6 7 8 9 10 11 12; do
 		code=\$(cat "\$logs/\$name.\$run.code")
-		echo "===== \$name, part \$run of 11 (exit code \$code)"
+		echo "===== \$name, part \$run of 12 (exit code \$code)"
 		cat "\$logs/\$name.\$run.log"
 		[ "\$code" = 0 ] || failed=1
 	done

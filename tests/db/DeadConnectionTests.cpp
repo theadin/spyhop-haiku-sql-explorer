@@ -184,7 +184,7 @@ TEST_CASE("Dead connection: the app's own queries have a limit, and a slow answe
 TEST_CASE("Dead connection: a long statement has no limit")
 {
 	for (const Outcome& outcome : ForEachMode([](RelayedSession& session) {
-			// Longer than the limit of a ping
+			// Longer than the 10 seconds a ping may take
 			const auto start = std::chrono::steady_clock::now();
 			const StatementResult result = QueryExecutor::Execute(*session.db, "SELECT SLEEP(14)", 0, nullptr);
 			return Outcome{ "", SecondsSince(start), result.errorMessage.value_or(""), !session.db->Ping(),
@@ -193,7 +193,8 @@ TEST_CASE("Dead connection: a long statement has no limit")
 		CAPTURE(outcome.name);
 		CHECK(outcome.error == "");
 		CHECK(outcome.rowCount == 1);
-		CHECK(outcome.seconds >= 13);
+		// Not exactly 14: the clock of a test server in a virtual machine can be corrected meanwhile
+		CHECK(outcome.seconds > 11);
 		CHECK_FALSE(outcome.isConnectionLost);
 	}
 }
@@ -249,4 +250,58 @@ TEST_CASE("Dead connection: Stop also ends sending a large statement")
 		CHECK(outcome.isConnectionLost);
 		CHECK(outcome.seconds < 15);
 	}
+}
+
+TEST_CASE("Distant server: connecting, questions and results work when every answer takes more than a second")
+{
+	// Longer than the half second after which a wait on an encrypted connection is looked at
+	const TestServer server = TestServer::FromEnvironment();
+	std::vector<std::future<std::string>> running;
+	for (const SslMode mode : { SslMode::None, SslMode::Preferred, SslMode::Required }) {
+		if (mode == SslMode::Required && !server.hasTls)
+			continue;
+		running.push_back(std::async(std::launch::async, [mode, &server]() -> std::string {
+			try {
+				SilentRelay relay(RelayedSession::Target(mode), std::chrono::milliseconds(700));
+				DbSession db(relay.Profile(), server.password);
+				if (db.Cipher().empty() != (mode == SslMode::None || !server.hasTls))
+					return "wrong encryption";
+				db.SetAnswerLimit(std::chrono::seconds(20));
+				if (!db.Ping() || db.Query("SELECT 'here' AS a").Text(0, "a") != "here")
+					return "no answer";
+				const StatementResult result = QueryExecutor::Execute(db, ManyRows(3), 0, nullptr);
+				if (result.errorMessage || result.resultSets.at(0)->RowCount() != 1000)
+					return "rows: " + result.errorMessage.value_or("not all");
+				return db.Ping() ? "" : "lost";
+			} catch (const std::exception& error) {
+				return error.what();
+			}
+		}));
+	}
+	for (std::future<std::string>& result : running)
+		CHECK(result.get() == "");
+}
+
+TEST_CASE("Dead connection: closing it does not harm the other connections of the thread")
+{
+	// The answers take longer than the half second after which a wait on an encrypted connection is looked at. The error that
+	// the encryption library remembers from the broken connection must not be taken for one of the healthy connection.
+	const TestServer server = TestServer::FromEnvironment();
+	DbSession before(server.profile, server.password);
+	{
+		DbSession broken(server.profile, server.password);
+		const std::string id = broken.Query("SELECT CONNECTION_ID() AS id").Text(0, "id");
+		before.Query("KILL " + id);
+		CHECK_FALSE(broken.Ping());
+	}
+	CHECK(before.Query("SELECT SLEEP(2) AS a, 'here' AS b").Text(0, "b") == "here");
+
+	// A connection that is opened afterwards, as after a reconnect
+	{
+		DbSession broken(server.profile, server.password);
+		before.Query("KILL " + broken.Query("SELECT CONNECTION_ID() AS id").Text(0, "id"));
+		CHECK_FALSE(broken.Ping());
+	}
+	DbSession after(server.profile, server.password);
+	CHECK(after.Query("SELECT SLEEP(2) AS a, 'here' AS b").Text(0, "b") == "here");
 }
