@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -72,7 +73,8 @@ public:
 	QuerySource& Source() { return *fSource; }
 
 private:
-	// Opens the session again when it was lost. The queries of this session only read, so repeating one is safe.
+	// Opens the session again when it was lost. The queries of this session only read, so repeating one is safe. A session
+	// that was silent for a while is tested first, because a connection can die without any sign.
 	class ReconnectingSource : public QuerySource {
 	public:
 		ReconnectingSource(const ConnectionProfile& profile, const std::string& password);
@@ -85,10 +87,12 @@ private:
 
 	private:
 		void Connect();
+		void CheckSession();
 
 		const ConnectionProfile fProfile;
 		const std::string fPassword;
 		std::unique_ptr<DbSession> fSession;
+		std::chrono::steady_clock::time_point fLastAnswer;
 	};
 
 	ServerConnection(const ConnectionProfile& profile, const std::string& password);

@@ -27,4 +27,15 @@ private:
 	unsigned int fNumber;
 };
 
+
+// The app has stopped waiting for a server that said nothing. The connection is lost.
+class NoAnswerError : public DbError {
+public:
+	explicit NoAnswerError(const std::string& message)
+		:
+		DbError(message, 2013)
+	{
+	}
+};
+
 } // namespace spyhop

@@ -21,11 +21,12 @@ A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB,
 **SQL editor**
 - MySQL colours that follow your light or dark system colours, and suggestions for keywords, schemas, tables, columns and joins (Command+Space, or while you type). Enter, Tab or a double click accepts a suggestion.
 - Every SQL tab is a server session of its own with its own schema. SQL tabs come back the next time you open the connection.
+- After a while without use, Spyhop checks that the server still answers before it runs anything, and connects again when the connection has died. That takes ten seconds at most. The output log says so, because SET variables and temporary tables of the old session are gone.
 - Open and save `.sql` files, also by dropping them from Tracker.
 - Run the whole script (F5 or Command+Shift+Enter) or the current statement (Command+Enter). UPDATE and DELETE without the primary key are asked about first. Explain shows how the server would run a statement.
 
 **Results**
-- Rows show up while they arrive, and Stop keeps the ones that are there.
+- Rows show up while they arrive, and Stop keeps the ones that are there. When the connection is dead, Stop gives up on it.
 - Sort by clicking a column title, select cells like in a spreadsheet, and copy as tab-separated text or CSV, with or without titles.
 - A result can be kept while you run other statements.
 - An output log, and a history of everything that was run on the connection.

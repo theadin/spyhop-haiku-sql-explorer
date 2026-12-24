@@ -12,9 +12,6 @@ namespace spyhop {
 
 namespace {
 
-// How often a silent session is used, so no firewall forgets it
-constexpr std::chrono::seconds kKeepAliveInterval(60);
-
 // Longer statements are not examined for a row estimate, so a script with huge INSERTs loses no time
 constexpr size_t kLongestSqlForEstimate = 20000;
 
@@ -58,7 +55,7 @@ TabSession::Create(const std::shared_ptr<ServerConnection>& connection)
 
 	// A session that turns out to be lost is dropped here; the next script opens a new one and says so
 	const std::weak_ptr<TabSession> weak = session;
-	session->fWorker.SetIdleJob(kKeepAliveInterval, [weak] {
+	session->fWorker.SetIdleJob(DbSession::kKeepAliveInterval, [weak] {
 		if (const auto self = weak.lock()) {
 			if (const auto current = self->CurrentSession())
 				current->Ping();

@@ -84,6 +84,7 @@ sh tools/test-servers.sh stop    # remove those servers again
 - Dialogs and questions wait for their answer (`ModalWindow::Go`, `Question::Ask`), and the window behind them handles nothing meanwhile.
 - Scintilla makes its fonts only once it is in a window, and crashes when it needed them earlier. `SqlEditor::AllAttached` takes care of that.
 - Text in `core/` is UTF-8 and offsets are bytes, as in Scintilla. Values of a result stay the text the server sent; `ValueKind` says how to show and sort them.
-- `DbSession::RequestStop` waits for the server: never call it on a window's thread. An idle session needs `Ping` about once a minute, because Haiku has no TCP keepalive setting.
+- `DbSession::RequestStop` waits for the server: never call it on a window's thread. An idle session needs `Ping` every `kKeepAliveInterval`, because Haiku has no TCP keepalive setting.
+- Never wait for the server without a way out: a connection can die without a sign, and Haiku does not notice. Everything `DbSession` does with the driver runs inside a `ServerWait::Scope` (`core/db/ServerWait.h`), with a limit or at least with Stop. `shutdown()` on a socket does not wake a thread that waits on it on Haiku. Test such cases with `tests/db/SilentRelay.h`.
 - Shortcuts use Haiku's command key, so they follow the user's keymap (Alt or Ctrl).
 - When behavior changes, update `README.md`. When something is verified or decided, update `Claude_Plan.md`.

@@ -7,8 +7,14 @@ namespace spyhop {
 
 namespace {
 
-// How often a silent connection is used, so no firewall forgets it
-constexpr std::chrono::seconds kKeepAliveInterval(60);
+// How long the server may be silent while it answers a question about its schemas. Most answers come at once, so after the
+// first limit the connection has probably died, and the question is asked again on a new one. The second limit is for a
+// server that is really that slow.
+constexpr std::chrono::seconds kFirstAnswerLimit(20);
+constexpr std::chrono::seconds kAnswerLimit(120);
+
+// After this time without an answer the connection is tested before it is used
+constexpr std::chrono::seconds kTrustTime(5);
 
 } // namespace
 
@@ -28,10 +34,15 @@ ServerConnection::ReconnectingSource::ReconnectingSource(const ConnectionProfile
 QueryTable
 ServerConnection::ReconnectingSource::Query(const std::string& sql, const std::vector<std::string>& parameters)
 {
-	if (fSession == nullptr)
-		Connect();
+	const auto query = [&] {
+		QueryTable table = fSession->Query(sql, parameters);
+		fLastAnswer = std::chrono::steady_clock::now();
+		return table;
+	};
+	CheckSession();
 	try {
-		return fSession->Query(sql, parameters);
+		fSession->SetAnswerLimit(kFirstAnswerLimit);
+		return query();
 	} catch (const DbError& error) {
 		if (!error.IsConnectionLost())
 			throw;
@@ -40,16 +51,24 @@ ServerConnection::ReconnectingSource::Query(const std::string& sql, const std::v
 	// The session is gone, for example because the server was restarted. Try once more with a new one.
 	fSession.reset();
 	Connect();
-	return fSession->Query(sql, parameters);
+	try {
+		fSession->SetAnswerLimit(kAnswerLimit);
+		return query();
+	} catch (const DbError& error) {
+		// The next query opens a new session
+		if (error.IsConnectionLost())
+			fSession.reset();
+		throw;
+	}
 }
 
 
 void
 ServerConnection::ReconnectingSource::Run(const std::string& statement)
 {
-	if (fSession == nullptr)
-		Connect();
+	CheckSession();
 	try {
+		fSession->SetAnswerLimit(kAnswerLimit);
 		fSession->Query(statement);
 	} catch (const DbError& error) {
 		// The next query opens a new session
@@ -63,8 +82,23 @@ ServerConnection::ReconnectingSource::Run(const std::string& statement)
 void
 ServerConnection::ReconnectingSource::KeepAlive()
 {
-	if (fSession != nullptr && !fSession->Ping())
+	if (fSession == nullptr)
+		return;
+	if (fSession->Ping())
+		fLastAnswer = std::chrono::steady_clock::now();
+	else
 		fSession.reset();
+}
+
+
+// Makes sure that there is a session, and that the server still answers on it
+void
+ServerConnection::ReconnectingSource::CheckSession()
+{
+	if (fSession != nullptr && std::chrono::steady_clock::now() - fLastAnswer > kTrustTime)
+		KeepAlive();
+	if (fSession == nullptr)
+		Connect();
 }
 
 
@@ -72,6 +106,7 @@ void
 ServerConnection::ReconnectingSource::Connect()
 {
 	fSession = std::make_unique<DbSession>(fProfile, fPassword);
+	fLastAnswer = std::chrono::steady_clock::now();
 }
 
 
@@ -109,7 +144,7 @@ ServerConnection::Open(const ConnectionProfile& profile, const std::string& pass
 		if (const auto self = weak.lock())
 			self->Post([](ServerConnection& connection) { connection.Completion().SaveNow(); });
 	});
-	connection->fWorker.SetIdleJob(kKeepAliveInterval, [weak] {
+	connection->fWorker.SetIdleJob(DbSession::kKeepAliveInterval, [weak] {
 		if (const auto self = weak.lock())
 			self->fSource->KeepAlive();
 	});

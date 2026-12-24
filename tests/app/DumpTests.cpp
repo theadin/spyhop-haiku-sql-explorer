@@ -77,9 +77,11 @@ TEST_CASE("Dump pages: a table is exported, dropped and imported")
 		page->ChooseObject(schema, "app_dump", true);
 		page->ChooseObject(schema, "app_dump_view", true);
 		CHECK(page->SchemaTable()->textOf(row, 2).starts_with("2 of "));
-		CHECK(page->ObjectTable()->Bounds().Height() > 100);
 		page->SetPath(path);
 	});
+
+	// The table gets its size when the window is laid out, which happens a moment later
+	CHECK(open.WaitUntil([&] { return page->ObjectTable()->Bounds().Height() > 100; }));
 	open.Shoot("dump-export");
 	open.Do([&] {
 		page->Start();

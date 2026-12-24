@@ -15,8 +15,17 @@ namespace {
 // The driver's number for "SSL connection error"
 constexpr unsigned int kSslConnectionError = 2026;
 
+// The server's number for "Unknown thread id": the session does not exist there any more
+constexpr unsigned int kUnknownSession = 1094;
+
 // The longest the user has to wait when the second connection for a stop cannot be opened
 constexpr int kStopTimeoutSeconds = 5;
+
+// How long a small question without any work for the server can take, also over a slow link
+constexpr std::chrono::seconds kShortAnswerLimit(10);
+
+// Saying goodbye to a server that is gone must not take long
+constexpr std::chrono::seconds kCloseLimit(2);
 
 // Set once at startup
 std::string gPluginDirectory;
@@ -35,10 +44,11 @@ ThrowError(MYSQL* connection)
 }
 
 
-[[noreturn]] void
-ThrowError(MYSQL_STMT* statement)
+// The driver's own errors have numbers from 2000 to 2999
+bool
+IsDriverError(const DbError& error)
 {
-	throw DbError(mysql_stmt_error(statement), mysql_stmt_errno(statement));
+	return error.Number() >= 2000 && error.Number() < 3000;
 }
 
 
@@ -96,19 +106,59 @@ DbSession::DbSession(const ConnectionProfile& profile, const std::string& passwo
 {
 	InitializeDriver();
 	fConnection = Open(schema ? schema : profile.defaultSchema);
+	fIsEncrypted = !Cipher().empty();
+	ServerWait::Prepare(fConnection.get(), fIsEncrypted);
 }
 
 
-DbSession::~DbSession() = default;
+DbSession::~DbSession()
+{
+	const ServerWait::Scope wait(fSignals, fIsEncrypted, kCloseLimit);
+	fResult.reset();
+	fConnection.reset();
+}
+
+
+// ---- Errors ----
+
+
+void
+DbSession::Fail(st_mysql* connection, const ServerWait::Scope& wait) const
+{
+	Fail(mysql_error(connection), mysql_errno(connection), wait);
+}
+
+
+void
+DbSession::Fail(st_mysql_stmt* statement, const ServerWait::Scope& wait) const
+{
+	Fail(mysql_stmt_error(statement), mysql_stmt_errno(statement), wait);
+}
+
+
+void
+DbSession::Fail(const char* message, unsigned int number, const ServerWait::Scope& wait) const
+{
+	if (wait.HasGivenUp())
+		throw NoAnswerError("The server did not answer any more, so the connection was closed.");
+
+	// On an encrypted connection the driver reports every loss as an SSL error. This session was open already, so its
+	// encryption worked.
+	constexpr unsigned int kLostConnection = 2013;
+	throw DbError(message, number == kSslConnectionError ? kLostConnection : number);
+}
 
 
 DbSession::Connection
 DbSession::Open(const std::optional<std::string>& schema) const
 {
+	// While connecting, the connect timeout counts, also when this happens in the middle of a stop
+	const ServerWait::Scope wait;
 	Connection connection(mysql_init(nullptr));
 	if (connection == nullptr)
 		throw std::bad_alloc();
 	MYSQL* mysql = connection.get();
+	ServerWait::Install(mysql);
 
 	const unsigned int timeout = fProfile.connectTimeoutSeconds;
 	mysql_options(mysql, MYSQL_OPT_CONNECT_TIMEOUT, &timeout);
@@ -168,23 +218,26 @@ DbSession::Query(const std::string& sql, const std::vector<std::string>& paramet
 int64_t
 DbSession::Execute(const std::string& sql, const std::vector<SqlParameter>& parameters)
 {
+	// No limit: a change can wait for a lock or take long
+	const ServerWait::Scope wait(fSignals, fIsEncrypted, std::nullopt);
+
 	// Without parameters the text protocol is used: it knows every statement, SAVEPOINT too
 	if (parameters.empty()) {
 		MYSQL* mysql = fConnection.get();
 		if (mysql_real_query(mysql, sql.data(), sql.size()) != 0)
-			ThrowError(mysql);
+			Fail(mysql, wait);
 		int64_t rowCount = 0;
 		while (true) {
 			// A CALL can have several results
 			const Result result(mysql_store_result(mysql));
 			if (result == nullptr) {
 				if (mysql_field_count(mysql) > 0)
-					ThrowError(mysql);
+					Fail(mysql, wait);
 				rowCount += static_cast<int64_t>(mysql_affected_rows(mysql));
 			}
 			const int status = mysql_next_result(mysql);
 			if (status > 0)
-				ThrowError(mysql);
+				Fail(mysql, wait);
 			if (status < 0)
 				return rowCount;
 		}
@@ -195,7 +248,7 @@ DbSession::Execute(const std::string& sql, const std::vector<SqlParameter>& para
 		throw std::bad_alloc();
 	MYSQL_STMT* stmt = statement.get();
 	if (mysql_stmt_prepare(stmt, sql.data(), sql.size()) != 0)
-		ThrowError(stmt);
+		Fail(stmt, wait);
 	if (mysql_stmt_param_count(stmt) != parameters.size())
 		throw std::invalid_argument("the number of parameters does not match the statement");
 
@@ -223,7 +276,7 @@ DbSession::Execute(const std::string& sql, const std::vector<SqlParameter>& para
 		input.buffer_length = value->size();
 	}
 	if (mysql_stmt_bind_param(stmt, inputs.data()) != 0 || mysql_stmt_execute(stmt) != 0)
-		ThrowError(stmt);
+		Fail(stmt, wait);
 	return static_cast<int64_t>(mysql_stmt_affected_rows(stmt));
 }
 
@@ -238,6 +291,7 @@ DbSession::CurrentSchema()
 bool
 DbSession::Ping()
 {
+	const ServerWait::Scope wait(fSignals, fIsEncrypted, kShortAnswerLimit);
 	return mysql_ping(fConnection.get()) == 0;
 }
 
@@ -245,14 +299,15 @@ DbSession::Ping()
 QueryTable
 DbSession::QueryText(const std::string& sql)
 {
+	const ServerWait::Scope wait(fSignals, fIsEncrypted, fAnswerLimit);
 	MYSQL* mysql = fConnection.get();
 	if (mysql_real_query(mysql, sql.data(), sql.size()) != 0)
-		ThrowError(mysql);
+		Fail(mysql, wait);
 	const Result result(mysql_store_result(mysql));
 	if (result == nullptr) {
 		// No result is only right for a statement without columns
 		if (mysql_errno(mysql) != 0)
-			ThrowError(mysql);
+			Fail(mysql, wait);
 		return QueryTable();
 	}
 
@@ -271,12 +326,13 @@ DbSession::QueryText(const std::string& sql)
 QueryTable
 DbSession::QueryPrepared(const std::string& sql, const std::vector<std::string>& parameters)
 {
+	const ServerWait::Scope wait(fSignals, fIsEncrypted, fAnswerLimit);
 	const Statement statement(mysql_stmt_init(fConnection.get()));
 	if (statement == nullptr)
 		throw std::bad_alloc();
 	MYSQL_STMT* stmt = statement.get();
 	if (mysql_stmt_prepare(stmt, sql.data(), sql.size()) != 0)
-		ThrowError(stmt);
+		Fail(stmt, wait);
 	if (mysql_stmt_param_count(stmt) != parameters.size())
 		throw std::invalid_argument("the number of parameters does not match the statement");
 
@@ -288,7 +344,7 @@ DbSession::QueryPrepared(const std::string& sql, const std::vector<std::string>&
 		inputs[i].buffer_length = parameters[i].size();
 	}
 	if (mysql_stmt_bind_param(stmt, inputs.data()) != 0 || mysql_stmt_execute(stmt) != 0)
-		ThrowError(stmt);
+		Fail(stmt, wait);
 
 	const Result description(mysql_stmt_result_metadata(stmt));
 	if (description == nullptr)
@@ -310,7 +366,7 @@ DbSession::QueryPrepared(const std::string& sql, const std::vector<std::string>&
 		binds[i].is_null = &outputs[i].isNull;
 	}
 	if (mysql_stmt_bind_result(stmt, binds.data()) != 0 || mysql_stmt_store_result(stmt) != 0)
-		ThrowError(stmt);
+		Fail(stmt, wait);
 
 	QueryTable table(FieldNames(description.get()));
 	while (true) {
@@ -319,7 +375,7 @@ DbSession::QueryPrepared(const std::string& sql, const std::vector<std::string>&
 		if (status == MYSQL_NO_DATA)
 			return table;
 		if (status != 0 && status != MYSQL_DATA_TRUNCATED)
-			ThrowError(stmt);
+			Fail(stmt, wait);
 
 		QueryTable::Row values;
 		for (size_t i = 0; i < outputs.size(); i++) {
@@ -338,7 +394,7 @@ DbSession::QueryPrepared(const std::string& sql, const std::vector<std::string>&
 				whole.buffer_length = value.size();
 				whole.length = &length;
 				if (mysql_stmt_fetch_column(stmt, &whole, static_cast<unsigned int>(i), 0) != 0)
-					ThrowError(stmt);
+					Fail(stmt, wait);
 			}
 			values.push_back(std::move(value));
 		}
@@ -362,17 +418,21 @@ DbSession::Start(const std::string& sql)
 			throw DbError("The statement was stopped before it started.", DbError::kQueryInterrupted);
 		fIsRunning = true;
 		fWasKilled = false;
+		fSignals.isAborted = false;
+		fSignals.stopTime = 0;
 	}
 
+	// No limit: only the user knows how long a statement may take
+	const ServerWait::Scope wait(fSignals, fIsEncrypted, std::nullopt);
 	if (mysql_real_query(fConnection.get(), sql.data(), sql.size()) != 0)
-		ThrowError(fConnection.get());
-	UseResult();
+		Fail(fConnection.get(), wait);
+	UseResult(wait);
 }
 
 
 // Makes the result that just arrived the current one. Its rows stay on the server until they are read.
 void
-DbSession::UseResult()
+DbSession::UseResult(const ServerWait::Scope& wait)
 {
 	MYSQL* mysql = fConnection.get();
 	fColumns.clear();
@@ -384,7 +444,7 @@ DbSession::UseResult()
 		return;
 	}
 	if (mysql_field_count(mysql) > 0)
-		ThrowError(mysql);
+		Fail(mysql, wait);
 
 	// A result without columns: only counts. The counts of several results are added up.
 	fRowsAffected = std::max<int64_t>(0, fRowsAffected) + static_cast<int64_t>(mysql_affected_rows(mysql));
@@ -398,11 +458,12 @@ DbSession::ReadRow(std::vector<CellValue>& values)
 {
 	if (fResult == nullptr)
 		return false;
+	const ServerWait::Scope wait(fSignals, fIsEncrypted, std::nullopt);
 	const MYSQL_ROW row = mysql_fetch_row(fResult.get());
 	if (row == nullptr) {
 		// This is the end or an error
 		if (mysql_errno(fConnection.get()) != 0)
-			ThrowError(fConnection.get());
+			Fail(fConnection.get(), wait);
 		return false;
 	}
 
@@ -417,14 +478,15 @@ DbSession::ReadRow(std::vector<CellValue>& values)
 bool
 DbSession::NextResult()
 {
+	const ServerWait::Scope wait(fSignals, fIsEncrypted, std::nullopt);
 	fResult.reset();
 	fColumns.clear();
 	const int status = mysql_next_result(fConnection.get());
 	if (status > 0)
-		ThrowError(fConnection.get());
+		Fail(fConnection.get(), wait);
 	if (status < 0)
 		return false;
-	UseResult();
+	UseResult(wait);
 	return true;
 }
 
@@ -444,10 +506,13 @@ DbSession::Finish(bool abandon) noexcept
 	}
 
 	// Skip everything that was not read
-	fResult.reset();
-	fColumns.clear();
-	while (mysql_more_results(mysql) && mysql_next_result(mysql) == 0)
-		mysql_free_result(mysql_use_result(mysql));
+	{
+		const ServerWait::Scope wait(fSignals, fIsEncrypted, std::nullopt);
+		fResult.reset();
+		fColumns.clear();
+		while (mysql_more_results(mysql) && mysql_next_result(mysql) == 0)
+			mysql_free_result(mysql_use_result(mysql));
+	}
 
 	// From here on a stop has nothing to kill. This waits for one that is on its way.
 	bool wasKilled = false;
@@ -455,12 +520,15 @@ DbSession::Finish(bool abandon) noexcept
 		const std::lock_guard lock(fStopMutex);
 		fIsRunning = false;
 		wasKilled = fWasKilled;
+		fSignals.isAborted = false;
+		fSignals.stopTime = 0;
 	}
 
 	// A kill that arrived after the statement had ended stays pending in the session. This empty statement takes it, so it
 	// cannot hit the user's next one. An error is expected here.
 	if (wasKilled) {
 		static constexpr std::string_view kNothing = "DO SLEEP(0)";
+		const ServerWait::Scope wait(fSignals, fIsEncrypted, kShortAnswerLimit);
 		mysql_real_query(mysql, kNothing.data(), kNothing.size());
 	}
 }
@@ -475,6 +543,9 @@ DbSession::RequestStop()
 	fIsStopRequested = true;
 	try {
 		const std::lock_guard lock(fStopMutex);
+
+		// From now on a silent server gets half a minute, whatever the session is waiting for
+		fSignals.stopTime = ServerWait::Clock::now().time_since_epoch().count();
 		if (fIsRunning)
 			KillStatement();
 		return std::nullopt;
@@ -484,19 +555,38 @@ DbSession::RequestStop()
 }
 
 
+void
+DbSession::ResetStop()
+{
+	const std::lock_guard lock(fStopMutex);
+	fIsStopRequested = false;
+	fSignals.isAborted = false;
+	fSignals.stopTime = 0;
+}
+
+
 // Call this with fStopMutex held
 void
 DbSession::KillStatement()
 {
+	fSignals.stopTime = ServerWait::Clock::now().time_since_epoch().count();
 	ConnectionProfile profile = fProfile;
 	profile.connectTimeoutSeconds = std::min(profile.connectTimeoutSeconds, kStopTimeoutSeconds);
 	profile.useCompression = false;
 	profile.defaultSchema.reset();
 
-	// The number identifies this session on the server
-	DbSession killer(profile, fPassword);
-	fWasKilled = true;
-	killer.Query("KILL QUERY " + std::to_string(mysql_thread_id(fConnection.get())));
+	try {
+		// The number identifies this session on the server
+		DbSession killer(profile, fPassword);
+		killer.SetAnswerLimit(kShortAnswerLimit);
+		fWasKilled = true;
+		killer.Query("KILL QUERY " + std::to_string(mysql_thread_id(fConnection.get())));
+	} catch (const DbError& error) {
+		// The session is gone on the server, or the server cannot be reached at all. There is nothing left to wait for.
+		if (error.Number() != kUnknownSession && !IsDriverError(error))
+			throw;
+		fSignals.isAborted = true;
+	}
 }
 
 } // namespace spyhop

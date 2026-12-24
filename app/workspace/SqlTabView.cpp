@@ -668,7 +668,8 @@ SqlTabView::Start(std::vector<SqlStatement> statements, const SessionSettings& s
 	fStatements = statements;
 	fStatementIndex = 0;
 	fNewResultCount = 0;
-	SetStatus("Connecting…");
+	// An open session is tested first, because it can have died without a sign
+	SetStatus(fSession->IsOpen() ? "Checking the connection…" : "Connecting…");
 	UpdateButtons();
 	const BMessage tick(kMessageTick);
 	fTicker = std::make_unique<BMessageRunner>(BMessenger(this), &tick, kTickInterval);

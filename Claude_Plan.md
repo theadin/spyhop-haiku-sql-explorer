@@ -329,3 +329,13 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 - The temporary MariaDB listens on 127.0.0.1 of this PC only; the Haiku PC reaches it through an SSH tunnel on its own port 3306.
 - `SplashView::clock` exists for this: the recorder replaces it, so the orca moves by one picture at a time.
 - Verified with MariaDB 10.11 on Haiku R1/beta6. Not tried with MySQL.
+
+### 2026-12-24: Hanging after a while without use
+
+- **Reported:** after a while without use, a query stayed at "Connecting…" and the table designer at "Reading from the server…", forever.
+- **Cause:** the connection had died without a sign. The regular ping (and the one before a statement) waited for an answer without a limit, and the thread of that connection with it. In the hanging app, both sockets had exactly the 5 bytes of a ping waiting to be confirmed. Stop could not end such a wait either. Why the connection died (router, firewall or server) is not known.
+- **Fixed:** `core/db/ServerWait` gives every wait a limit or a way out. A ping gives up after 10 seconds, a question of the app after 20 seconds without any data (it is then asked again on a new connection, which gets 2 minutes), and a statement of the user never by itself. After Stop, the connection is given up at once when the server cannot be reached or does not know the session, and otherwise after 30 seconds of silence. The connection for the schemas is tested when it was not used for 5 seconds. Pings are sent every 30 seconds instead of 60.
+- **Also fixed:** the loss of an encrypted connection was reported as an SSL error (2026) and not seen as a lost connection.
+- **Measured on Haiku R1/beta6:** `shutdown()` does not wake a thread in `recv()` or `poll()`; `SO_RCVTIMEO` works. With encryption the driver waits in a blocking `SSL_read`, so those sockets get a timeout of half a second, after which the driver asks `ServerWait`.
+- **Tested from the Haiku PC on MySQL 8.0 and 8.4 and MariaDB 10.11 (without and with TLS) and 11.4:** 7 new database tests, without and with encryption, and 2 window tests: the reported case, which fails with the code before this change, and a connection that dies in the middle of a question. All 48 window tests passed. The silent connection is made by a relay in the tests, not by a real router. Package 0.1.0-5 has this fix.
+- **Corrected:** tests that had not been run before or only passed by luck. Two read the height of a view before the window was laid out. The ones that watch the orca now run alone (test suite `screen`), because Haiku does not draw a window that others cover. On its own the orca moves at its 30 frames a second.

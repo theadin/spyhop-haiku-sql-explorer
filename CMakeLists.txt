@@ -177,15 +177,22 @@ if(EXISTS ${SPYHOP_MARIADB}/develop/headers/mysql.h)
 		core/db/DbSession.cpp
 		core/db/EditRunner.cpp
 		core/db/FieldDescription.cpp
+		core/db/ServerWait.cpp
 	)
 	target_include_directories(spyhop_db SYSTEM PRIVATE ${SPYHOP_MARIADB}/develop/headers)
 	target_link_libraries(spyhop_db PUBLIC spyhop_core PRIVATE spyhop_warnings ${SPYHOP_MARIADB}/lib/libmariadb.so.3)
+
+	# Haiku has the socket functions in a library of their own
+	if(HAIKU)
+		target_link_libraries(spyhop_db PUBLIC network)
+	endif()
 
 	# Not part of ctest: it needs a server
 	add_executable(db_tests
 		tests/db/main.cpp
 		tests/db/AdminTests.cpp
 		tests/db/DbSessionTests.cpp
+		tests/db/DeadConnectionTests.cpp
 		tests/db/DesignerTests.cpp
 		tests/db/DumpTests.cpp
 		tests/db/EditRunnerTests.cpp
@@ -270,6 +277,7 @@ if(HAIKU AND TARGET spyhop_db)
 		tests/app/AboutTests.cpp
 		tests/app/AdminTests.cpp
 		tests/app/CrashReport.cpp
+		tests/app/DeadConnectionTests.cpp
 		tests/app/DumpTests.cpp
 		tests/app/DesignerTests.cpp
 		tests/app/EditTests.cpp

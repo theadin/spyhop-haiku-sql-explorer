@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs the window tests on the Haiku PC against servers from tests/servers.local.env. Windows open and close on the Haiku PC
 # meanwhile. The servers are tested at the same time, except for the test cases that use the clipboard, which all programs
-# share: those run at the end, one server after another. Run tools/sync-build.sh first.
+# share, or that need a window nothing covers: those run at the end, one server after another. Run tools/sync-build.sh first.
 #
 #   sh tools/app-tests.sh ["SERVER ..." [SHOTS_FOLDER [DOCTEST_OPTIONS]]]
 #
@@ -37,14 +37,14 @@ first=yes
 for server in $TEST_SERVERS; do
 	name=\${server%%:*}
 	case " $(echo $wanted) " in *" \$name "*) ;; *) continue ;; esac
-	( [ -z '$shots' ] || [ \$first = no ] || export SPYHOP_TEST_SHOTS=/tmp/spyhop-shots; run \$name.log '-tse=clipboard' ) &
+	( [ -z '$shots' ] || [ \$first = no ] || export SPYHOP_TEST_SHOTS=/tmp/spyhop-shots; run \$name.log '-tse=clipboard,screen' ) &
 	first=no
 done
 wait
 for server in $TEST_SERVERS; do
 	name=\${server%%:*}
 	case " $(echo $wanted) " in *" \$name "*) ;; *) continue ;; esac
-	run \$name.clipboard.log '-ts=clipboard'
+	run \$name.clipboard.log '-ts=clipboard,screen'
 	echo "===== \$name"
 	cat \$name.log \$name.clipboard.log
 done
