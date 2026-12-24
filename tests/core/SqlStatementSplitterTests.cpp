@@ -105,6 +105,8 @@ TEST_CASE("Splitter: supports the DELIMITER command for stored routines")
 TEST_CASE("Splitter: executable comments count as statements")
 {
 	CHECK(Texts("/*!40101 SET NAMES utf8 */;").size() == 1);
+	CHECK(Texts("/*M!100616 SET NOTE_VERBOSITY=0 */;").size() == 1);
+	CHECK(Texts("/* M! */;").empty());
 }
 
 TEST_CASE("Splitter: scanning in chunks gives the same statements as splitting the whole script")

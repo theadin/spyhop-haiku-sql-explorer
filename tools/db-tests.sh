@@ -32,7 +32,7 @@ export SPYHOP_TEST_PASSWORD='$TEST_PASSWORD' SPYHOP_TEST_SCHEMA='$TEST_SCHEMA'
 export SPYHOP_TEST_ADMIN_USER='$TEST_ADMIN_USER' SPYHOP_TEST_ADMIN_PASSWORD='$TEST_ADMIN_PASSWORD'
 logs=\$(mktemp -d)
 
-# Four runs for each server, all at the same time: the slow tests, which do not get in each other's way, and everything
+# Five runs for each server, all at the same time: the slow tests, which do not get in each other's way, and everything
 # else. A run that hangs is ended after a minute and a half.
 start() {
 	log="\$logs/\$name.\$1"
@@ -47,10 +47,11 @@ for server in $TEST_SERVERS; do
 	name=\${server%%:*}
 	portAndTls=\${server#*:}
 	export SPYHOP_TEST_PORT=\${portAndTls%:*} SPYHOP_TEST_TLS=\${portAndTls#*:}
-	start 1 -tce='Stop:*,Execute: the row limit*,Admin: every privilege*'
+	start 1 -tce='Stop:*,Execute: the row limit*,Admin: every privilege*,Dump:*'
 	start 2 -tc='Stop:*'
 	start 3 -tc='Execute: the row limit*'
 	start 4 -tc='Admin: every privilege*'
+	start 5 -tc='Dump:*'
 done
 wait
 
@@ -58,9 +59,9 @@ wait
 failed=0
 for server in $TEST_SERVERS; do
 	name=\${server%%:*}
-	for run in 1 2 3 4; do
+	for run in 1 2 3 4 5; do
 		code=\$(cat "\$logs/\$name.\$run.code")
-		echo "===== \$name, part \$run of 4 (exit code \$code)"
+		echo "===== \$name, part \$run of 5 (exit code \$code)"
 		cat "\$logs/\$name.\$run.log"
 		[ "\$code" = 0 ] || failed=1
 	done

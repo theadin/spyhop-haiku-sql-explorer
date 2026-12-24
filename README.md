@@ -66,6 +66,11 @@ A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB,
 - Client connections: who is connected and what they run. You can stop a statement or close a connection.
 - Users and privileges: add and drop accounts, set passwords, and grant or revoke privileges for the whole server or for one schema. The list of privileges comes from the server, so it fits MySQL and MariaDB. Privileges on single tables, columns and routines are only shown, on the Grants page.
 - System variables, with a filter. Global ones can be changed until the server restarts.
+
+**Data export and import** (Server menu)
+- Data export writes chosen tables and views, with their structure, data or both, to an SQL script. Routines, triggers and events can be included. The script loads with this app and with the `mysql` and `mariadb` programs. A file is only there when the export is complete.
+- Data import runs an SQL script of any size, also one from `mysqldump` or `mariadb-dump`. It asks first, stops at the first error or goes on, and lists the errors. Compressed and UTF-16 files are refused.
+- Both can be stopped, and the rest of the app can be used while they run.
 - Every change is shown as SQL first. Passwords and password hashes are hidden there and in the output log.
 
 Shortcuts use Haiku's Command key, which is Alt or Ctrl depending on your keymap.

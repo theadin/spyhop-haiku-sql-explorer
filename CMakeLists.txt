@@ -55,6 +55,8 @@ add_library(spyhop_core STATIC
 	core/edit/EditableResult.cpp
 	core/edit/ResultEdits.cpp
 	core/edit/TransactionState.cpp
+	core/dump/DumpExporter.cpp
+	core/dump/ScriptImporter.cpp
 	core/export/ResultExporter.cpp
 	core/grid/ColumnFilter.cpp
 	core/grid/GridCellText.cpp
@@ -122,6 +124,7 @@ add_executable(core_tests
 	tests/core/AdminTests.cpp
 	tests/core/ByteSizeTests.cpp
 	tests/core/DesignerTests.cpp
+	tests/core/DumpTests.cpp
 	tests/core/EditTests.cpp
 	tests/core/ExportTests.cpp
 	tests/core/FindTests.cpp
@@ -179,6 +182,7 @@ if(EXISTS ${SPYHOP_MARIADB}/develop/headers/mysql.h)
 		tests/db/AdminTests.cpp
 		tests/db/DbSessionTests.cpp
 		tests/db/DesignerTests.cpp
+		tests/db/DumpTests.cpp
 		tests/db/EditRunnerTests.cpp
 	)
 	target_compile_definitions(db_tests PRIVATE SPYHOP_PLUGIN_DIRECTORY="${SPYHOP_MARIADB}/lib/plugin")
@@ -205,6 +209,10 @@ if(HAIKU AND TARGET spyhop_db)
 		app/admin/UsersPage.cpp
 		app/admin/VariablesPage.cpp
 		app/connection/ConnectionWindow.cpp
+		app/dump/ExportPage.cpp
+		app/dump/ImportPage.cpp
+		app/dump/JobPage.cpp
+		app/dump/ScriptJob.cpp
 		app/connection/ServerConnection.cpp
 		app/designer/TableDesignerView.cpp
 		app/editor/CodeView.cpp
@@ -252,6 +260,7 @@ if(HAIKU AND TARGET spyhop_db)
 	add_executable(app_tests
 		tests/app/AdminTests.cpp
 		tests/app/CrashReport.cpp
+		tests/app/DumpTests.cpp
 		tests/app/DesignerTests.cpp
 		tests/app/EditTests.cpp
 		tests/app/HomeTests.cpp

@@ -108,6 +108,9 @@ MainWindow::CreateMenuBar()
 	serverMenu->AddItem(new BMenuItem("Client connections", new BMessage(WorkspaceView::kMessageProcesses)));
 	serverMenu->AddItem(new BMenuItem("Users and privileges", new BMessage(WorkspaceView::kMessageUsers)));
 	serverMenu->AddItem(new BMenuItem("System variables", new BMessage(WorkspaceView::kMessageVariables)));
+	serverMenu->AddSeparatorItem();
+	serverMenu->AddItem(new BMenuItem("Data export", new BMessage(WorkspaceView::kMessageExport)));
+	serverMenu->AddItem(new BMenuItem("Data import", new BMessage(WorkspaceView::kMessageImport)));
 	menuBar->AddItem(serverMenu);
 
 	// Help menu
@@ -137,7 +140,7 @@ MainWindow::MenusBeginning()
 			WorkspaceView::kMessageSuggest, WorkspaceView::kMessageFind, WorkspaceView::kMessageFindNext,
 			WorkspaceView::kMessageFindPrevious, WorkspaceView::kMessageFilterColumns,
 			WorkspaceView::kMessageServerStatus, WorkspaceView::kMessageProcesses, WorkspaceView::kMessageUsers,
-			WorkspaceView::kMessageVariables }) {
+			WorkspaceView::kMessageVariables, WorkspaceView::kMessageExport, WorkspaceView::kMessageImport }) {
 		if (BMenuItem* item = KeyMenuBar()->FindItem(what))
 			item->SetEnabled(hasWorkspace);
 	}

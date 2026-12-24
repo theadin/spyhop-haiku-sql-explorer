@@ -16,6 +16,8 @@
 #include "app/admin/StatusPage.h"
 #include "app/admin/UsersPage.h"
 #include "app/admin/VariablesPage.h"
+#include "app/dump/ExportPage.h"
+#include "app/dump/ImportPage.h"
 #include "app/support/Colours.h"
 #include "app/support/Question.h"
 #include "app/support/ViewTools.h"
@@ -221,6 +223,8 @@ TitleOf(AdminPageKind kind)
 		case AdminPageKind::Processes: return "Client connections";
 		case AdminPageKind::Users: return "Users and privileges";
 		case AdminPageKind::Variables: return "System variables";
+		case AdminPageKind::Export: return "Data export";
+		case AdminPageKind::Import: return "Data import";
 	}
 	return "";
 }
@@ -234,6 +238,8 @@ CreateAdminPage(AdminPageKind kind, const std::shared_ptr<ServerConnection>& con
 		case AdminPageKind::Processes: return new ProcessesPage(connection);
 		case AdminPageKind::Users: return new UsersPage(connection);
 		case AdminPageKind::Variables: return new VariablesPage(connection);
+		case AdminPageKind::Export: return new ExportPage(connection);
+		case AdminPageKind::Import: return new ImportPage(connection);
 	}
 	return nullptr;
 }

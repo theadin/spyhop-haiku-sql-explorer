@@ -292,3 +292,11 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 - **Better than the C# app:** the privileges come from `SHOW PRIVILEGES` instead of a fixed list, and the backslashes in schema patterns (`my\_db`) are kept, so a REVOKE finds the grant.
 - **Decided:** privileges on tables, columns and routines, and the members of roles, are shown and not edited.
 - **Not tested:** MySQL 5.7, and real mouse and keyboard use.
+
+### 2026-12-24: Data export and import
+
+- **Built:** `core/dump` (writing a dump, running a script), `app/dump` (the two pages in the Server menu).
+- **Tested from the Haiku PC on MySQL 8.0 and 8.4 and MariaDB 10.11 (without and with TLS) and 11.4:** 38 window tests and 35 database tests, 2 and 3 of them new. On the four servers without the second MariaDB 10.11, a file of `mysqldump` or `mariadb-dump` was imported by Spyhop, and Spyhop's export was loaded by the server's own `mysql` or `mariadb` program. The data and the code were the same, with one exception below.
+- **Differs from the original after an import on MariaDB:** the SQL mode of routines, triggers and events loses `NO_AUTO_CREATE_USER`. MySQL 8 refuses that mode, so the export leaves it out.
+- **Better than the C# app:** the code keeps its SQL mode, TIMESTAMPs are written in UTC, views come in the order in which they need each other, code may contain `;;`, and an export that fails leaves no broken file.
+- **Not tested:** the file panels, files of several GB, MySQL 5.7, and real mouse and keyboard use.

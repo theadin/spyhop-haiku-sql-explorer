@@ -136,9 +136,9 @@ Scan(std::string_view script, std::string_view startDelimiter, bool includeUnter
 			continue;
 		}
 
-		// Block comments are skipped too, except "/*! ... */", which holds code the server runs
+		// Block comments are skipped too, except "/*! ... */" and MariaDB's "/*M! ... */", which hold code the server runs
 		if (script.substr(i).starts_with("/*")) {
-			const bool isExecutable = script.substr(i).starts_with("/*!");
+			const bool isExecutable = script.substr(i).starts_with("/*!") || script.substr(i).starts_with("/*M!");
 			const bool isClosed = script.find("*/", i + 2) != std::string_view::npos;
 
 			// A comment that is not closed yet may continue in the next chunk: stop and keep it

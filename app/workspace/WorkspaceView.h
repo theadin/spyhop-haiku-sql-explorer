@@ -57,7 +57,9 @@ public:
 		kMessageServerStatus = 'wsta',
 		kMessageProcesses = 'wprc',
 		kMessageUsers = 'wusr',
-		kMessageVariables = 'wvar'
+		kMessageVariables = 'wvar',
+		kMessageExport = 'wexp',
+		kMessageImport = 'wimp'
 	};
 
 	explicit WorkspaceView(const std::shared_ptr<ServerConnection>& connection);

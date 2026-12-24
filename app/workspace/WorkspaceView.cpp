@@ -12,6 +12,7 @@
 
 #include "app/AppServices.h"
 #include "app/admin/AdminPage.h"
+#include "app/dump/ImportPage.h"
 #include "app/connection/ServerConnection.h"
 #include "app/designer/TableDesignerView.h"
 #include "app/editor/SqlEditor.h"
@@ -218,10 +219,13 @@ WorkspaceView::UnsavedWork() const
 		statementCount += tab->Transaction().PendingCount();
 	}
 	std::string unapplied;
+	std::string running;
 	for (int i = 0; i < fTabs->CountTabs(); i++) {
 		const WorkspaceDocument* document = dynamic_cast<WorkspaceDocument*>(fTabs->ContentAt(i));
 		if (document != nullptr && document->HasUnappliedChanges())
 			unapplied += (unapplied.empty() ? "\"" : ", \"") + document->Title() + "\"";
+		if (document != nullptr && !document->RunningWork().empty())
+			running += "\n  • " + document->RunningWork();
 	}
 	std::string text;
 	if (statementCount > 0)
@@ -230,7 +234,7 @@ WorkspaceView::UnsavedWork() const
 		text += "\n  • " + NumberText::WithThousands(editCount) + " edited row(s) in the results will not be saved";
 	if (!unapplied.empty())
 		text += "\n  • changes that were not applied in " + unapplied;
-	return text;
+	return text + running;
 }
 
 
@@ -260,7 +264,8 @@ WorkspaceView::HandleCommand(BMessage* message)
 
 	static const std::pair<uint32, AdminPageKind> kPages[] = { { kMessageServerStatus, AdminPageKind::Status },
 		{ kMessageProcesses, AdminPageKind::Processes }, { kMessageUsers, AdminPageKind::Users },
-		{ kMessageVariables, AdminPageKind::Variables } };
+		{ kMessageVariables, AdminPageKind::Variables },
+		{ kMessageExport, AdminPageKind::Export }, { kMessageImport, AdminPageKind::Import } };
 	for (const auto& [what, kind] : kPages) {
 		if (message->what == what) {
 			OpenAdminPage(kind);
@@ -546,6 +551,8 @@ WorkspaceView::OpenAdminPage(AdminPageKind kind)
 	}
 	AdminPage* page = CreateAdminPage(kind, fConnection);
 	page->onOutput = [this](const OutputView::Entry& entry) { fOutput->Add(entry); };
+	if (ImportPage* importPage = dynamic_cast<ImportPage*>(page))
+		importPage->onImported = [this] { fNavigator->Reload(); };
 	fTabs->AddTab(page, page->Title());
 	fTabs->Select(fTabs->CountTabs() - 1);
 	return page;

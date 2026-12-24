@@ -121,7 +121,9 @@ enum class AdminPageKind {
 	Status,
 	Processes,
 	Users,
-	Variables
+	Variables,
+	Export,
+	Import
 };
 
 AdminPage* CreateAdminPage(AdminPageKind kind, const std::shared_ptr<ServerConnection>& connection);
