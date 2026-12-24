@@ -72,6 +72,8 @@ sh tools/test-servers.sh stop    # remove those servers again
 - `ResultGrid` numbers rows and columns as they are on screen. `DataRow` and `DataColumn` give the numbers in the result, which differ when it is sorted or columns are hidden. What is remembered between runs uses the result's columns.
 - Export: `ResultExporter::Job` is a copy of the edits, so the file is written on another thread. Tips: `QueryTipAdvisor` is pure and gets its table information and EXPLAIN through functions.
 - Dumps: `DumpExporter` and `ScriptImporter` (`core/dump`) are pure and get their sessions from outside; `JobPage` and `ScriptJob` (`app/dump`) run them with a session of their own on a thread of its own. To test with a file of `mysqldump`, set `SPYHOP_TEST_SCRIPT` (see `tests/db/DumpTests.cpp`).
+- Opening connections again: `MainWindow::ReopenConnections` starts it, `OpenConnectionsStore` and `ResultsStore` keep what is needed. A save of results takes a ticket when the results are collected, so a late one on another thread cannot replace a newer one.
+- Menu commands are four-letter codes: a new one must not be used yet. The test "Menu: every item has a command of its own" checks it.
 - `SnippetLibrary` calls its listeners on the main window's thread. A view that listens must remove itself in its destructor.
 - A dialog that can be resized gives `ModalWindow` its first size. Without one it is as small as its content allows.
 - Administration: `core/admin` reads and writes the SQL, `AdminPage` is the base of the pages. `AdminStatement` has two texts: `sql` can hold a password and is only sent, `shownSql` is what is shown and logged. Text the app quotes itself needs `AdminSql::kUseBackslashes` to run first.

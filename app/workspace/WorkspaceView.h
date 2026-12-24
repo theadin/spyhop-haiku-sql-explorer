@@ -58,16 +58,17 @@ public:
 		kMessageProcesses = 'wprc',
 		kMessageUsers = 'wusr',
 		kMessageVariables = 'wvar',
-		kMessageExport = 'wexp',
-		kMessageImport = 'wimp'
+		kMessageExport = 'wdex',
+		kMessageImport = 'wdim'
 	};
 
 	explicit WorkspaceView(const std::shared_ptr<ServerConnection>& connection);
 
 	ServerConnection& Connection() const { return *fConnection; }
 
-	// Called once, when the view is in the window: brings back the SQL tabs and reads the schemas
-	void Opened();
+	// Called once, when the view is in the window: brings back the SQL tabs, and their results when the app opens the connection
+	// again, and reads the schemas
+	void Opened(bool withResults = false);
 
 	// The tab of this connection is shown
 	void Activated();
@@ -77,6 +78,12 @@ public:
 
 	// Called before the view goes away: saves the session
 	void Closing();
+
+	// Saves the results of all SQL tabs, to show them again the next time
+	void SaveResults(bool inBackground);
+
+	// They are also saved this long after the last statement, for the case that the app or the computer stops
+	bigtime_t resultsSaveDelay = 120000000;
 
 	// True when the message was a command for this workspace
 	bool HandleCommand(BMessage* message);
@@ -128,6 +135,7 @@ public:
 private:
 	SqlTabView* AddTabWithState(const SqlTabState& state);
 	void SaveSession();
+	void ReadResults();
 	void MarkSessionChanged();
 	void UpdateTabTitle(const WorkspaceDocument* document);
 	void TabSelected();
@@ -144,6 +152,10 @@ private:
 	// When the session last changed; 0 when it is saved
 	bigtime_t fSessionChangeTime = 0;
 	bool fIsRestoring = false;
+
+	// The same for the results. Nothing is saved while the old ones are being read.
+	bigtime_t fResultsChangeTime = 0;
+	bool fIsReadingResults = false;
 	std::unique_ptr<BMessageRunner> fSaveTimer;
 	std::unique_ptr<BFilePanel> fOpenPanel;
 

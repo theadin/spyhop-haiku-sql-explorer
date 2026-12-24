@@ -2,6 +2,7 @@
 
 #include <GroupView.h>
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -40,6 +41,13 @@ public:
 
 	// The statement has ended, with success, an error or Stop
 	void Finish(const StatementResult& result);
+
+	// The rows are not from a statement that ran, but from the last time the app was open
+	void SetRestored(std::chrono::system_clock::time_point readTime);
+
+	// All rows have arrived, or no more will
+	bool IsFinished() const { return fIsFinished; }
+	std::chrono::system_clock::time_point ReadTime() const { return fReadTime; }
 
 	// ---- Editing ----
 
@@ -107,6 +115,7 @@ private:
 	const std::string fSql;
 	bool fIsFinished = false;
 	bool fIsLocked = false;
+	std::chrono::system_clock::time_point fReadTime;
 	std::string fTimes;
 	std::string fSummary;
 	std::string fEditInfo;

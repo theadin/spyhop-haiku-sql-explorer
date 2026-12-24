@@ -34,6 +34,8 @@ SettingsStore::Load() const
 	settings.editorFontSize = std::clamp(ValueOr(content, "EditorFontSize", settings.editorFontSize), kMinFontSize, kMaxFontSize);
 	settings.refreshSeconds = RefreshInterval::Clamp(ValueOr(content, "RefreshSeconds", settings.refreshSeconds));
 	settings.acceptedDisclaimerVersion = ValueOr(content, "AcceptedDisclaimerVersion", settings.acceptedDisclaimerVersion);
+	settings.reopenConnections = ValueOr(content, "ReopenConnectionsOnStart", false);
+	settings.reopenResults = ValueOr(content, "ReopenResultsOnStart", false);
 	return settings;
 }
 
@@ -48,6 +50,8 @@ SettingsStore::Save(const AppSettings& settings) const
 	content["EditorFontSize"] = settings.editorFontSize;
 	content["RefreshSeconds"] = settings.refreshSeconds;
 	content["AcceptedDisclaimerVersion"] = settings.acceptedDisclaimerVersion;
+	content["ReopenConnectionsOnStart"] = settings.reopenConnections;
+	content["ReopenResultsOnStart"] = settings.reopenResults;
 	return JsonFile::Write(fPath, content, true);
 }
 

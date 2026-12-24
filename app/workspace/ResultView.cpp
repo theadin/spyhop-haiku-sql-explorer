@@ -10,6 +10,7 @@
 #include <Window.h>
 
 #include <cstdio>
+#include <ctime>
 
 #include "app/grid/ResultGrid.h"
 #include "app/support/FindBar.h"
@@ -375,9 +376,30 @@ ResultView::Finish(const StatementResult& result)
 		std::snprintf(times, sizeof(times), "%.3f s", result.duration.count());
 	}
 	fTimes = times;
+	fReadTime = std::chrono::system_clock::now();
 	fGrid->SetComplete();
 	fExportButton->SetEnabled(true);
 	UpdateSummary();
+}
+
+
+void
+ResultView::SetRestored(std::chrono::system_clock::time_point readTime)
+{
+	fIsFinished = true;
+	fReadTime = readTime;
+
+	// The rows on the server may be others by now
+	const std::time_t seconds = std::chrono::system_clock::to_time_t(readTime);
+	std::tm local{};
+	localtime_r(&seconds, &local);
+	char text[40];
+	std::strftime(text, sizeof(text), "read on %Y-%m-%d at %H:%M", &local);
+	fTimes = text;
+	fGrid->Update();
+	fGrid->SetComplete();
+	fExportButton->SetEnabled(true);
+	SetPlan(EditableResult::ReadOnly("these rows are from the last time. Run the statement again for current ones."));
 }
 
 

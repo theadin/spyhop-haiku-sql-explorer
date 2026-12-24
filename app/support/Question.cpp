@@ -4,6 +4,8 @@
 
 #include <algorithm>
 
+#include "app/support/ChoiceWindow.h"
+
 namespace spyhop::Question {
 
 namespace {
@@ -54,6 +56,23 @@ bool
 Confirm(const std::string& title, const std::string& text, const std::string& action)
 {
 	return Show(title, text, { "Cancel", action }, B_WARNING_ALERT) == 1;
+}
+
+
+bool
+ConfirmWithChoices(BWindow* owner, const std::string& title, const std::string& text, const std::string& action,
+	std::vector<Choice>& choices)
+{
+	// The tests leave the check boxes as they are
+	if (gResponder)
+		return gResponder(title, text, { "Cancel", action }) == 1;
+	const ModalPointer<ChoiceWindow> window(new ChoiceWindow(title, text, action, choices));
+	if (!window->Go(owner))
+		return false;
+	const std::vector<bool> checked = window->Checked();
+	for (size_t i = 0; i < choices.size(); i++)
+		choices[i].isChecked = checked[i];
+	return true;
 }
 
 

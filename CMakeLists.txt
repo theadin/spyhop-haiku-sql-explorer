@@ -88,7 +88,9 @@ add_library(spyhop_core STATIC
 	core/sql/TransactionStatement.cpp
 	core/store/ConnectionStore.cpp
 	core/store/JsonFile.cpp
+	core/store/OpenConnectionsStore.cpp
 	core/store/QueryHistoryStore.cpp
+	core/store/ResultsStore.cpp
 	core/store/SchemaCacheStore.cpp
 	core/store/SessionStore.cpp
 	core/store/SettingsStore.cpp
@@ -151,6 +153,7 @@ add_executable(core_tests
 	tests/core/SqlStatementSplitterTests.cpp
 	tests/core/SqlTableNameLocatorTests.cpp
 	tests/core/StatementCheckTests.cpp
+	tests/core/ReopenTests.cpp
 	tests/core/StoreTests.cpp
 	tests/core/TableReferenceTests.cpp
 	tests/core/TextTests.cpp
@@ -229,6 +232,7 @@ if(HAIKU AND TARGET spyhop_db)
 		app/support/ContextMenuFilter.cpp
 		app/support/FindBar.cpp
 		app/support/ModalWindow.cpp
+		app/support/ChoiceWindow.cpp
 		app/support/PasswordStore.cpp
 		app/support/Question.cpp
 		app/support/TabPanel.cpp
@@ -264,6 +268,7 @@ if(HAIKU AND TARGET spyhop_db)
 		tests/app/DesignerTests.cpp
 		tests/app/EditTests.cpp
 		tests/app/HomeTests.cpp
+		tests/app/ReopenTests.cpp
 		tests/app/TestApp.cpp
 		tests/app/ToolTests.cpp
 		tests/app/ViewerTests.cpp

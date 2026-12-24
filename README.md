@@ -2,7 +2,7 @@
 
 A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB, written in C++.
 
-**Status: early development.** The first screens work; there is no release yet. Tested on Haiku R1/beta6 with MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.4.
+**Status: early development.** All planned screens work; there is no release yet. Tested on Haiku R1/beta6 with MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.4.
 
 ## Features
 
@@ -47,6 +47,8 @@ A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB,
 **Transactions**
 - Every SQL tab starts in auto-commit mode. With "Auto-commit" off, changes wait until you press Commit or Roll back; the tab shows how many statements are waiting and can list them. START TRANSACTION in a script works the same way.
 - Closing a tab, a connection or the app asks first when something would be lost. After a lost connection the rest of a transaction is not run.
+- With an open connection, the question before quitting has two check boxes. The first one opens the same connections again the next time, and asks for passwords that are not saved. The second one also shows their results again, read-only and with the time they were read. The list and the results are also saved while the app runs, so they survive a crash.
+- Results to show again are kept in `results/` of the data folder, not encrypted but readable by you only. Results with more than 100,000 rows or 20 MB are left out. The files are deleted when you quit without the check boxes, or close or delete the connection.
 
 **Export, snippets and tips**
 - "Export…" below a result writes all its rows and columns to a CSV, JSON or SQL file (INSERT statements), in the order on screen and with edits that are not applied yet.

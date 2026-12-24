@@ -4,7 +4,9 @@
 
 #include "app/support/PasswordStore.h"
 #include "core/store/ConnectionStore.h"
+#include "core/store/OpenConnectionsStore.h"
 #include "core/store/QueryHistoryStore.h"
+#include "core/store/ResultsStore.h"
 #include "core/store/SchemaCacheStore.h"
 #include "core/store/SessionStore.h"
 #include "core/store/SettingsStore.h"
@@ -21,13 +23,15 @@ public:
 	// own files
 	const std::filesystem::path dataDirectory;
 
-	// The connections, the snippets and the settings are used on the main window's thread only; the other stores on any thread
+	// The connections, the snippets, the settings and the open connections are used on the main window's thread only; the other stores on any thread
 	ConnectionStore connections;
 	SnippetLibrary snippets;
 	SettingsStore settingsStore;
 	AppSettings settings;
+	OpenConnectionsStore openConnections;
 
 	SessionStore sessions;
+	ResultsStore results;
 	QueryHistoryStore history;
 	SchemaCacheStore schemaCache;
 	PasswordStore passwords;

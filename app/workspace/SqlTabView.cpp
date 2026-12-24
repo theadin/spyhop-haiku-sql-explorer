@@ -235,6 +235,8 @@ SqlTabView::SqlTabView(const std::shared_ptr<ServerConnection>& connection, cons
 		if (editCount == 0 || Question::Confirm("Close Result", NumberText::WithThousands(editCount)
 				+ " row(s) of this result have changes that were not applied. Close it and lose them?", "Close")) {
 			fResults->RemoveTab(index);
+			if (onResultsChanged)
+				onResultsChanged();
 		}
 	};
 	fResults->onContextMenu = [this](int index, BPoint screenWhere) {
@@ -720,6 +722,60 @@ SqlTabView::ShowProgress()
 }
 
 
+ResultView*
+SqlTabView::MakeResultView(const std::shared_ptr<ResultSet>& rows, const std::string& sql)
+{
+	ResultView* view = new ResultView(rows, sql);
+	view->onApply = [this, view] { ApplyEdits(view); };
+	view->onExport = [this, view](ResultExporter::Format format) { ExportResult(view, format); };
+	return view;
+}
+
+
+std::vector<SavedResult>
+SqlTabView::ResultsToSave() const
+{
+	std::vector<SavedResult> results;
+	for (int i = 0; i < fResults->CountTabs(); i++) {
+		const ResultView* view = dynamic_cast<ResultView*>(fResults->ContentAt(i));
+		if (!view->IsFinished() || !ResultsStore::CanSave(*view->Result()))
+			continue;
+		SavedResult result;
+		result.title = fResults->LabelAt(i);
+		result.sql = view->Sql();
+		result.schema = view->schema;
+		result.isKept = view->isKept;
+		result.isSelected = i == fResults->Selection();
+		result.readTime = view->ReadTime();
+		result.rows = view->Result();
+		results.push_back(std::move(result));
+	}
+	return results;
+}
+
+
+void
+SqlTabView::ShowSavedResults(const std::vector<SavedResult>& results)
+{
+	// The user was faster and has run something
+	if (IsBusy() || fResults->CountTabs() > 0)
+		return;
+	int selected = 0;
+	for (const SavedResult& result : results) {
+		ResultView* view = MakeResultView(result.rows, result.sql);
+		view->isKept = result.isKept;
+		view->schema = result.schema;
+		if (result.isSelected)
+			selected = fResults->CountTabs();
+		fResults->AddTab(view, result.title);
+		fResults->SetTabToolTip(fResults->CountTabs() - 1, OneLine(view->Sql(), 400));
+		view->SetRestored(result.readTime);
+	}
+	fResultNumber = fResults->CountTabs();
+	fResults->Select(selected);
+}
+
+
 void
 SqlTabView::ShowNewResults()
 {
@@ -729,9 +785,7 @@ SqlTabView::ShowNewResults()
 	// A tab for each result that started to arrive
 	const std::vector<std::shared_ptr<ResultSet>> resultSets = fMonitor->StartedResultSets();
 	for (size_t i = fLiveResults.size(); i < resultSets.size(); i++) {
-		ResultView* view = new ResultView(resultSets[i], fStatements[fStatementIndex].text);
-		view->onApply = [this, view] { ApplyEdits(view); };
-		view->onExport = [this, view](ResultExporter::Format format) { ExportResult(view, format); };
+		ResultView* view = MakeResultView(resultSets[i], fStatements[fStatementIndex].text);
 		const size_t number = fNewResultCount++;
 		fLiveResults.push_back(view);
 
@@ -872,6 +926,8 @@ SqlTabView::RunFinished(const std::optional<std::string>& schema, const std::opt
 		SetSchema(schema);
 	fReplacedResult = nullptr;
 	UpdateButtons();
+	if (onResultsChanged)
+		onResultsChanged();
 	if (fHasChangedStructure && onStructureChanged)
 		onStructureChanged();
 }

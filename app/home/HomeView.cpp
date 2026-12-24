@@ -229,6 +229,7 @@ HomeView::DeleteSelected()
 	RunInBackground([profile] {
 		AppServices& services = AppServices::Get();
 		services.sessions.Delete(profile.id);
+		services.results.Delete(profile.id);
 		services.schemaCache.Delete(profile.id);
 		services.history.Clear(profile.id);
 		if (profile.storePassword)

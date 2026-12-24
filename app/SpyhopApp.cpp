@@ -38,6 +38,7 @@ SpyhopApp::ReadyToRun()
 {
 	fMainWindow = new MainWindow();
 	fMainWindow->Show();
+	fMainWindow->PostMessage(MainWindow::kMessageReopenConnections);
 }
 
 

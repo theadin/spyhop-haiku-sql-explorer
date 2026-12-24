@@ -155,6 +155,8 @@ WorkspaceView::MessageReceived(BMessage* message)
 		case kMessageSaveTimer:
 			if (fSessionChangeTime != 0 && system_time() - fSessionChangeTime >= kSaveDelay)
 				SaveSession();
+			if (fResultsChangeTime != 0 && system_time() - fResultsChangeTime >= resultsSaveDelay)
+				SaveResults(true);
 			break;
 
 		case kMessageFilesChosen:
@@ -176,7 +178,7 @@ WorkspaceView::MessageReceived(BMessage* message)
 
 
 void
-WorkspaceView::Opened()
+WorkspaceView::Opened(bool withResults)
 {
 	// The SQL tabs of the last time, or one empty tab
 	fIsRestoring = true;
@@ -198,6 +200,8 @@ WorkspaceView::Opened()
 	const BMessage tick(kMessageSaveTimer);
 	fSaveTimer = std::make_unique<BMessageRunner>(BMessenger(this), &tick, kSaveDelay / 2);
 	fNavigator->Reload();
+	if (withResults)
+		ReadResults();
 }
 
 
@@ -389,6 +393,7 @@ WorkspaceView::AddTabWithState(const SqlTabState& state)
 		}
 	};
 	tab->onChanged = [this] { MarkSessionChanged(); };
+	tab->onResultsChanged = [this] { fResultsChangeTime = system_time(); };
 	tab->onOutput = [this](const OutputView::Entry& entry) { fOutput->Add(entry); };
 	tab->onHistory = [this](const QueryHistoryEntry& entry) { fHistory->Add(entry); };
 	tab->onStructureChanged = [this] { RefreshNavigator(); };
@@ -438,6 +443,7 @@ WorkspaceView::CloseTab(int index)
 			return;
 		fTabs->RemoveTab(index);
 		MarkSessionChanged();
+		fResultsChangeTime = system_time();
 	});
 }
 
@@ -484,6 +490,65 @@ WorkspaceView::MarkSessionChanged()
 {
 	if (!fIsRestoring)
 		fSessionChangeTime = system_time();
+}
+
+
+void
+WorkspaceView::SaveResults(bool inBackground)
+{
+	// Only when the user wants them back
+	fResultsChangeTime = 0;
+	const AppSettings& settings = AppServices::Get().settings;
+	if (fIsReadingResults || !settings.reopenConnections || !settings.reopenResults)
+		return;
+
+	// Collecting them is quick: the rows are not copied, and never change
+	std::vector<SavedResult> results;
+	const std::vector<SqlTabView*> tabs = SqlTabs();
+	for (size_t i = 0; i < tabs.size(); i++) {
+		for (SavedResult& result : tabs[i]->ResultsToSave()) {
+			result.tabIndex = static_cast<int>(i);
+			result.tabTitle = tabs[i]->State().title;
+			results.push_back(std::move(result));
+		}
+	}
+	const auto save = [results = std::move(results), id = fConnection->Profile().id,
+			ticket = AppServices::Get().results.NextTicket()] {
+		AppServices::Get().results.Save(id, results, ticket);
+	};
+	if (inBackground)
+		RunInBackground(save);
+	else
+		save();
+}
+
+
+void
+WorkspaceView::ReadResults()
+{
+	fIsReadingResults = true;
+	RunInBackground([this, tasks = fTasks, id = fConnection->Profile().id] {
+		const std::vector<SavedResult> results = AppServices::Get().results.Load(id);
+		tasks->Post([this, results] {
+			fIsReadingResults = false;
+
+			// The tab at the same place, unless the list of tabs was saved later than the results and has changed
+			std::map<SqlTabView*, std::vector<SavedResult>> resultsOfTabs;
+			const std::vector<SqlTabView*> tabs = SqlTabs();
+			for (const SavedResult& result : results) {
+				const auto fits = [&](SqlTabView* tab) { return tab->State().title == result.tabTitle; };
+				auto place = tabs.end();
+				if (result.tabIndex >= 0 && result.tabIndex < static_cast<int>(tabs.size()) && fits(tabs[result.tabIndex]))
+					place = tabs.begin() + result.tabIndex;
+				else
+					place = std::find_if(tabs.begin(), tabs.end(), fits);
+				if (place != tabs.end())
+					resultsOfTabs[*place].push_back(result);
+			}
+			for (const auto& [tab, resultsOfTab] : resultsOfTabs)
+				tab->ShowSavedResults(resultsOfTab);
+		});
+	});
 }
 
 

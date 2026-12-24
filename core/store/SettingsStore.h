@@ -16,6 +16,11 @@ struct AppSettings {
 
 	// Version of the usage disclaimer the user accepted; 0 is never
 	int acceptedDisclaimerVersion = 0;
+
+	// Open the connections again that were open when the app was closed, and show their results again. The second one only counts
+	// together with the first one.
+	bool reopenConnections = false;
+	bool reopenResults = false;
 };
 
 

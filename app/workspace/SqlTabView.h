@@ -19,6 +19,7 @@
 #include "core/edit/TransactionState.h"
 #include "core/model/StatementResult.h"
 #include "core/sql/SqlStatementCheck.h"
+#include "core/store/ResultsStore.h"
 #include "core/store/SessionStore.h"
 #include "core/text/TextFind.h"
 
@@ -50,6 +51,9 @@ public:
 	// The text, the file or the schema changed, so the session has to be saved
 	std::function<void()> onChanged;
 
+	// There are other results than before
+	std::function<void()> onResultsChanged;
+
 	std::function<void(const OutputView::Entry& entry)> onOutput;
 	std::function<void(const QueryHistoryEntry& entry)> onHistory;
 
@@ -78,6 +82,10 @@ public:
 	// Rows of the results with edits that are not applied. A new script keeps those of kept results.
 	int UnappliedEditCount(bool withKeptResults = true) const;
 	const TransactionState& Transaction() const { return fTransaction; }
+
+	// The results that can be shown again the next time. Edits that were not applied are not in them.
+	std::vector<SavedResult> ResultsToSave() const;
+	void ShowSavedResults(const std::vector<SavedResult>& results);
 
 	// The line about the running statement
 	const std::string& Status() const { return fStatusText; }
@@ -167,6 +175,7 @@ private:
 	void Run(std::vector<SqlStatement> statements, std::optional<std::pair<size_t, size_t>> highlight);
 	void Start(std::vector<SqlStatement> statements, const SessionSettings& settings);
 	void ShowProgress();
+	ResultView* MakeResultView(const std::shared_ptr<ResultSet>& rows, const std::string& sql);
 	void ShowNewResults();
 	void StatementFinished(int index, const StatementResult& result, const StatementEffects& effects);
 	void RunFinished(const std::optional<std::string>& schema, const std::optional<std::string>& error);

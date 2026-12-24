@@ -39,7 +39,9 @@ AppServices::AppServices()
 	snippets(dataDirectory),
 	settingsStore(dataDirectory),
 	settings(settingsStore.Load()),
+	openConnections(dataDirectory),
 	sessions(dataDirectory),
+	results(dataDirectory),
 	history(dataDirectory),
 	schemaCache(dataDirectory)
 {

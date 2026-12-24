@@ -2,12 +2,15 @@
 
 #include <Window.h>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "app/support/TaskQueue.h"
 #include "core/model/ConnectionProfile.h"
+#include "core/store/OpenConnectionsStore.h"
 
 class BMenuBar;
 
@@ -21,6 +24,9 @@ class WorkspaceView;
 // The app's main window: a tab with the saved connections, and one tab for each open connection
 class MainWindow : public BWindow {
 public:
+	// Opens the connections of the last time again, when the user wanted that. Sent once, when the app has started.
+	static constexpr uint32 kMessageReopenConnections = 'mreo';
+
 	MainWindow();
 
 	void DispatchMessage(BMessage* message, BHandler* target) override;
@@ -32,8 +38,13 @@ public:
 	// is already open.
 	void OpenConnection(const ConnectionProfile& profile);
 
-	// Connects with a known password. Called by OpenConnection, and by the tests.
-	void Connect(const ConnectionProfile& profile, const std::string& password, bool savePassword);
+	// Called when an attempt to connect has ended, with the new tab, or with the error, or with neither when the user
+	// cancelled the question for the password
+	using Connected = std::function<void(WorkspaceView* workspace, const std::optional<std::string>& error)>;
+
+	// Connects with a known password. Called by OpenConnection, and by the tests. Without the function an error is shown.
+	void Connect(const ConnectionProfile& profile, const std::string& password, bool savePassword,
+		Connected connected = nullptr);
 
 	// Asks first, because the result tabs are lost
 	void CloseWorkspace(int index);
@@ -46,13 +57,36 @@ public:
 
 private:
 	BMenuBar* CreateMenuBar();
-	void AskPasswordAndConnect(const ConnectionProfile& profile);
-	void ShowWorkspace(const std::shared_ptr<ServerConnection>& connection);
+	void FindPasswordAndConnect(const ConnectionProfile& profile, const Connected& connected);
+	void AskPasswordAndConnect(const ConnectionProfile& profile, const Connected& connected);
+	WorkspaceView* ShowWorkspace(const std::shared_ptr<ServerConnection>& connection);
+	std::vector<WorkspaceView*> Workspaces() const;
+
+	// ---- Opening the connections of the last time ----
+
+	void ReopenConnections();
+	void ReopenNext();
+	void ReopenFinished();
+	OpenConnections CurrentConnections() const;
+	void SaveOpenConnections();
 	void UpdateTitle();
 
 	std::shared_ptr<TaskQueue> fTasks;
 	TabPanel* fTabs;
 	HomeView* fHome;
+
+	struct Reopening {
+		OpenConnections connections;
+		size_t next = 0;
+		// One for each connection; null when it could not be opened
+		std::vector<WorkspaceView*> workspaces;
+		std::string errors;
+	};
+	std::optional<Reopening> fReopening;
+
+	// The list in the file follows the tabs, but not before the old list was used
+	bool fTracksConnections = false;
+	std::optional<OpenConnections> fSavedConnections;
 };
 
 } // namespace spyhop

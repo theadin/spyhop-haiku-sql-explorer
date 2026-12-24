@@ -300,3 +300,12 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 - **Differs from the original after an import on MariaDB:** the SQL mode of routines, triggers and events loses `NO_AUTO_CREATE_USER`. MySQL 8 refuses that mode, so the export leaves it out.
 - **Better than the C# app:** the code keeps its SQL mode, TIMESTAMPs are written in UTC, views come in the order in which they need each other, code may contain `;;`, and an export that fails leaves no broken file.
 - **Not tested:** the file panels, files of several GB, MySQL 5.7, and real mouse and keyboard use.
+
+### 2026-12-24: Opening connections and results again
+
+- **Built:** the check boxes of the Quit question, `OpenConnectionsStore`, `ResultsStore`, and opening everything again when the app starts.
+- **Tested from the Haiku PC on MySQL 8.0 and 8.4 and MariaDB 10.11 (without and with TLS) and 11.4:** 40 window tests, 2 of them new, all database tests, and the unit tests of the core.
+- **Fixed:** since the commit before this one, "Explain" in the Query menu opened the export page, because both had the same code.
+- **Differs from the C# app:** results are found by the name of their SQL tab too, not only by its place; closing a connection deletes its kept results.
+- **Seen once:** Haiku's own window server (`app_server`, `EventDispatcher::_EventLoop`) crashed between two test runs, and the PC had to be restarted. It did not happen again in the next runs. The cause is not known.
+- **Not tested:** passwords from the key store when connections are opened again, and real mouse and keyboard use.

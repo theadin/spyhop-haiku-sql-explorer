@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+class BWindow;
+
 // Messages and questions to the user
 namespace spyhop::Question {
 
@@ -17,6 +19,17 @@ int Ask(const std::string& title, const std::string& text, const std::vector<std
 
 // True when the user pressed the button with the action, false for Cancel
 bool Confirm(const std::string& title, const std::string& text, const std::string& action);
+
+// The same with check boxes. What the user ticked is put into the choices when the answer is true.
+struct Choice {
+	std::string label;
+	bool isChecked = false;
+	std::string toolTip;
+	// Can only be ticked together with the one before it
+	bool needsPrevious = false;
+};
+bool ConfirmWithChoices(BWindow* owner, const std::string& title, const std::string& text, const std::string& action,
+	std::vector<Choice>& choices);
 
 // For the tests: answers every message and question instead of showing it. Null shows them again.
 using Responder = std::function<int(const std::string& title, const std::string& text,
