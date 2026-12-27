@@ -1,67 +1,100 @@
 // Writes the app icon in Haiku's vector format (HVIF) as a resource file:
 //
 //   node tools/make-icon.js > app/Icon.rdef
+//   node tools/make-icon.js --hvif FILE.hvif     (only the icon itself, to look at it: Haiku's "translate" makes a PNG of it)
 //
-// The drawing follows the artwork of Spyhop for Windows, Linux and macOS (tools/app-icon-source.png in that repository), in
-// the coordinates of that picture (1254 x 1254). Haiku has no command-line tool for this format; its own editor is
-// Icon-O-Matic. The format is described by Haiku's source, src/libs/icon/flat_icon.
+// The orca and the database follow the artwork of Spyhop for Windows, Linux and macOS (tools/app-icon-source.png in that
+// repository), but drawn the way Haiku's own icons are: objects that stand on the desktop without a tile behind them, seen a
+// little from above, with the light from the upper left, a black outline of 2 units and a see-through shadow to the right.
+//
+// Haiku has no command-line tool for this format; its own editor is Icon-O-Matic. The format is described by Haiku's source,
+// src/libs/icon/flat_icon. The picture is 64 x 64 units.
 
-const kPictureSize = 1254;
-const kIconSize = 64;
-const scale = kIconSize / kPictureSize;
+const fs = require("fs");
+
+// The orca is in the coordinates of the artwork (1254 x 1254); this puts it in its place in the icon
+const orca = { scale: 0.058, x: -9.6, y: -4.6 };
 
 // ---- The drawing ----
 
-// Each style is a colour, or a gradient from the top (y1) to the bottom (y2)
+// A linear gradient goes from one point to another, a radial one from its centre to its radius. Colours are #rrggbb or
+// #rrggbbaa.
 const styles = {
-	tile: { y1: 60, y2: 1190, stops: [[0, "#38b0ff"], [90, "#1478e6"], [255, "#04307e"]] },
-	drumTop: { y1: 490, y2: 615, stops: [[0, "#3f9bff"], [255, "#8fdcff"]] },
-	drum: { y1: 560, y2: 1040, stops: [[0, "#2e8fff"], [255, "#1a74f0"]] },
-	rim: "#6ccdff",
-	gap: "#063a94",
-	body: { y1: 130, y2: 1090, stops: [[0, "#1b2740"], [120, "#0a1020"], [255, "#121b2e"]] },
-	fin: { y1: 410, y2: 665, stops: [[0, "#33415a"], [255, "#0d1422"]] },
-	white: { y1: 280, y2: 860, stops: [[0, "#ffffff"], [255, "#dbe6ff"]] },
-	eye: "#4c79b8"
+	shadow: "#00000066",
+	outline: "#000000",
+
+	// The database
+	drumSide: { from: [17, 0], to: [50, 0], stops: [[0, "#5aaeff"], [50, "#a9dcff"], [130, "#3b8df2"], [255, "#0d3f9f"]] },
+	drumTop: { from: [22, 24], to: [46, 34], stops: [[0, "#f2fbff"], [255, "#7cc3ff"]] },
+	groove: { from: [17, 0], to: [50, 0], stops: [[0, "#1c5cc0"], [255, "#062563"]] },
+	grooveLight: { from: [17, 0], to: [50, 0], stops: [[0, "#d8f1ff"], [80, "#e8f8ff"], [255, "#3f86e0"]] },
+
+	// The orca
+	body: { from: [15, 9], to: [28, 33], stops: [[0, "#8a9dc6"], [100, "#414f72"], [255, "#141a2b"]] },
+	backFin: { from: [13, 6], to: [23, 12], stops: [[0, "#2a3450"], [255, "#6d7fa6"]] },
+	flipper: { from: [18, 22], to: [28, 32], stops: [[0, "#7f92ba"], [255, "#1d2438"]] },
+	tail: { from: [13, 43], to: [20, 59], stops: [[0, "#1b2338"], [120, "#64769f"], [255, "#1a2136"]] },
+	white: { from: [30, 14], to: [40, 26], stops: [[0, "#ffffff"], [255, "#c3cfe6"]] },
+	flank: { from: [6, 26], to: [16, 42], stops: [[0, "#ffffff"], [255, "#b4c2de"]] },
+	shine: { from: [9, 20], to: [44, 10], stops: [[0, "#8a9dc6"], [130, "#e6eeff"], [255, "#8a9dc6"]] },
+	eyeLight: "#ffffff"
 };
 
-// From the back to the front
+const drumOutline = "M17.5 28 C17.5 24 24.5 21.5 33.5 21.5 C42.5 21.5 49.5 24 49.5 28 L49.5 52 C49.5 56 42.5 58.5 33.5 58.5 "
+	+ "C24.5 58.5 17.5 56 17.5 52 Z";
+const orcaBody = "M1050 356 C1020 290 900 200 740 200 C540 200 360 300 270 460 C200 590 210 760 290 860 "
+	+ "C340 920 380 930 394 976 C410 1040 460 1086 518 1094 C488 1040 494 1000 624 990 C590 920 520 880 430 874 "
+	+ "C370 820 360 740 410 660 C440 616 560 560 680 510 C840 470 990 440 1050 356 Z";
+const orcaBackFin = "M374 142 C386 122 420 128 450 136 C510 152 550 184 584 216 L390 312 C418 268 424 210 374 142 Z";
+const orcaFlipper = "M700 406 C600 408 500 480 440 610 C426 640 430 668 470 666 C560 650 640 580 668 510 "
+	+ "C680 470 690 440 700 406 Z";
+
+// From the back to the front. "stroke" draws a line along the path instead of filling it; "in" says whose coordinates it has.
+// An outline is a stroke behind its object, so half of its width shows.
 const shapes = [
-	["tile", "M58 330 C58 130 130 54 330 54 L924 54 C1124 54 1196 130 1196 330 L1196 914 C1196 1114 1124 1190 924 1190 "
-		+ "L330 1190 C130 1190 58 1114 58 914 Z"],
+	{ style: "shadow", path: "M30 60 C40 62 50 60.5 56 57.5 C61 55 63.5 51.5 63.5 48 C63.5 43 58 39 50 36 L30 50 Z" },
 
-	// The database: a drum with two gaps
-	["drum", "M474 550 C474 516 594 488 742 488 C890 488 1010 516 1010 550 L1010 970 C1010 1010 890 1042 742 1042 "
-		+ "C594 1042 474 1010 474 970 Z"],
-	["drumTop", "M474 550 C474 516 594 488 742 488 C890 488 1010 516 1010 550 C1010 585 890 614 742 614 "
-		+ "C594 614 474 585 474 550 Z"],
-	["gap", "M474 676 C474 720 594 748 742 748 C890 748 1010 720 1010 676 L1010 704 C1010 744 890 770 742 770 "
-		+ "C594 770 474 744 474 704 Z"],
-	["rim", "M474 704 C474 744 594 770 742 770 C890 770 1010 744 1010 704 L1010 690 C1010 728 890 756 742 756 "
-		+ "C594 756 474 728 474 690 Z"],
-	["gap", "M474 820 C474 864 594 892 742 892 C890 892 1010 864 1010 820 L1010 848 C1010 888 890 914 742 914 "
-		+ "C594 914 474 888 474 848 Z"],
-	["rim", "M474 848 C474 888 594 914 742 914 C890 914 1010 888 1010 848 L1010 834 C1010 872 890 900 742 900 "
-		+ "C594 900 474 872 474 834 Z"],
+	// The database: a drum of three parts
+	{ style: "outline", path: drumOutline, stroke: 4 },
+	{ style: "drumSide", path: drumOutline },
+	{ style: "drumTop", path: "M17.5 28 C17.5 24 24.5 21.5 33.5 21.5 C42.5 21.5 49.5 24 49.5 28 C49.5 32 42.5 34.5 33.5 34.5 "
+		+ "C24.5 34.5 17.5 32 17.5 28 Z" },
+	{ style: "groove", path: "M18 36.8 C18.8 40.2 25 42.5 33.5 42.5 C42 42.5 48.2 40.2 49 36.8", stroke: 1 },
+	{ style: "grooveLight", path: "M18 37.8 C18.8 41.2 25 43.5 33.5 43.5 C42 43.5 48.2 41.2 49 37.8", stroke: 1 },
+	{ style: "groove", path: "M18 44.8 C18.8 48.2 25 50.5 33.5 50.5 C42 50.5 48.2 48.2 49 44.8", stroke: 1 },
+	{ style: "grooveLight", path: "M18 45.8 C18.8 49.2 25 51.5 33.5 51.5 C42 51.5 48.2 49.2 49 45.8", stroke: 1 },
 
-	// The orca: back fin, body with tail, and the white parts
-	["body", "M374 142 C386 122 420 128 450 136 C510 152 550 184 584 216 L390 312 C418 268 424 210 374 142 Z"],
-	["body", "M1050 356 C1020 290 900 200 740 200 C540 200 360 300 270 460 C200 590 210 760 290 860 C340 920 380 930 394 976 "
-		+ "C410 1040 460 1086 518 1094 C488 1040 494 1000 624 990 C590 920 520 880 430 874 C370 820 360 740 410 660 "
-		+ "C440 616 560 560 680 510 C840 470 990 440 1050 356 Z"],
-	["white", "M1040 374 C980 384 900 380 850 372 C770 366 710 430 676 510 C820 480 990 450 1040 374 Z"],
-	["white", "M668 324 C664 290 720 276 768 278 C820 280 852 298 850 310 C840 336 780 352 740 350 C700 348 670 340 668 324 Z"],
-	["white", "M284 700 C250 640 270 480 400 478 C460 480 440 540 456 566 C420 620 360 680 376 760 C382 800 400 840 420 862 "
-		+ "C370 830 350 780 346 720 C346 690 366 620 340 620 C310 620 300 660 284 700 Z"],
-	["fin", "M700 406 C600 408 500 480 440 610 C426 640 430 668 470 666 C560 650 640 580 668 510 C680 470 690 440 700 406 Z"],
-	["eye", "M848 342 C848 318 884 318 884 342 C884 366 848 366 848 342 Z"]
+	// The orca: the outlines first, so they do not cross it
+	{ style: "outline", path: orcaBackFin, in: orca, stroke: 4 },
+	{ style: "outline", path: orcaBody, in: orca, stroke: 4 },
+	{ style: "backFin", path: orcaBackFin, in: orca },
+	{ style: "body", path: orcaBody, in: orca },
+	{ style: "tail", path: "M290 860 C340 920 380 930 394 976 C410 1040 460 1086 518 1094 C488 1040 494 1000 624 990 "
+		+ "C590 920 520 880 430 874 C380 850 330 850 290 860 Z", in: orca },
+
+	// The white parts: the chin, the patch behind the eye and the flank
+	{ style: "white", path: "M1040 374 C980 384 900 380 850 372 C770 366 710 430 676 510 C820 480 990 450 1040 374 Z", in: orca },
+	{ style: "white", path: "M668 324 C664 290 720 276 768 278 C820 280 852 298 850 310 C840 336 780 352 740 350 "
+		+ "C700 348 670 340 668 324 Z", in: orca },
+	{ style: "flank", path: "M284 700 C250 640 270 480 400 478 C460 480 440 540 456 566 C420 620 360 680 376 760 "
+		+ "C382 800 400 840 420 862 C370 830 350 780 346 720 C346 690 366 620 340 620 C310 620 300 660 284 700 Z", in: orca },
+
+	// The light on the back
+	{ style: "shine", path: "M290 470 C390 310 560 226 740 226 C830 226 900 252 950 290 C880 266 820 258 740 260 C580 264 420 330 290 470 Z", in: orca },
+
+	{ style: "outline", path: orcaFlipper, in: orca, stroke: 2 },
+	{ style: "flipper", path: orcaFlipper, in: orca },
+	{ style: "outline", path: "M842 342 C842 310 890 310 890 342 C890 374 842 374 842 342 Z", in: orca },
+	{ style: "eyeLight", path: "M862 332 C862 320 882 320 882 332 C882 344 862 344 862 332 Z", in: orca }
 ];
 
 // ---- The format ----
 
 const bytes = [];
 const add = (...values) => bytes.push(...values);
-const colour = (text) => [1, 3, 5].map((at) => parseInt(text.substr(at, 2), 16));
+
+// Red, green, blue and opacity
+const colour = (text) => [1, 3, 5, 7].map((at) => (at < text.length ? parseInt(text.substr(at, 2), 16) : 255));
 
 // One byte for whole numbers from -32 to 95, two bytes for everything else
 function addCoordinate(value) {
@@ -94,24 +127,35 @@ add(styleNames.length);
 for (const name of styleNames) {
 	const style = styles[name];
 	if (typeof style === "string") {
-		add(3, ...colour(style));
+		// 1: a colour with opacity, 3: one without
+		const [red, green, blue, opacity] = colour(style);
+		if (opacity < 255)
+			add(1, red, green, blue, opacity);
+		else
+			add(3, red, green, blue);
 		continue;
 	}
 
-	// A linear gradient runs from x = -64 to x = 64; the matrix turns it and puts it in its place
-	const half = (style.y2 - style.y1) * scale / 128;
-	add(2, 0, 0x02 | 0x04, style.stops.length);
-	[0, half, -half, 0, kIconSize / 2, (style.y1 + style.y2) * scale / 2].forEach(addFloat);
-	for (const [offset, text] of style.stops)
-		add(offset, ...colour(text));
+	// 2: a linear gradient. It runs from x = -64 to x = 64; the matrix turns it and puts it in its place.
+	const { from, to, stops } = style;
+	const x = (to[0] - from[0]) / 128;
+	const y = (to[1] - from[1]) / 128;
+	add(2, 0, 0x02 | 0x04, stops.length);
+	[x, y, -y, x, (from[0] + to[0]) / 2, (from[1] + to[1]) / 2].forEach(addFloat);
+	for (const [offset, text] of stops)
+		add(offset, ...colour(text).slice(0, 3));
 }
 
-// Paths: closed curves, each point with the control points before and after it
-add(shapes.length);
-for (const [, path] of shapes) {
+// Paths: curves, each point with the control points before and after it. A path that several shapes use is stored once.
+const pathKey = (shape) => (shape.in ? "orca " : "") + shape.path;
+const pathKeys = [...new Set(shapes.map(pathKey))];
+add(pathKeys.length);
+for (const key of pathKeys) {
+	const { path, in: place = { scale: 1, x: 0, y: 0 } } = shapes.find((shape) => pathKey(shape) === key);
 	const points = [];
 	for (const [, command, text] of path.matchAll(/([MLC])([^MLCZ]*)/g)) {
-		const numbers = text.trim().split(/[ ,]+/).map((number) => Number(number) * scale);
+		const numbers = text.trim().split(/[ ,]+/).map((number, index) =>
+			Number(number) * place.scale + (index % 2 === 0 ? place.x : place.y));
 		const last = points[points.length - 1];
 		const [x, y] = numbers.slice(-2);
 		if (command === "C") {
@@ -122,26 +166,37 @@ for (const [, path] of shapes) {
 		}
 	}
 
-	// The last point is the first one again
+	// In a closed path the last point is the first one again
+	const isClosed = path.trim().endsWith("Z");
 	const last = points[points.length - 1];
-	if (Math.hypot(last.at[0] - points[0].at[0], last.at[1] - points[0].at[1]) < 0.01) {
+	if (isClosed && Math.hypot(last.at[0] - points[0].at[0], last.at[1] - points[0].at[1]) < 0.01) {
 		points[0].in = last.in;
 		points.pop();
 	}
-	add(0x02, points.length);
+	add(isClosed ? 0x02 : 0, points.length);
 	for (const point of points)
 		[...point.at, ...point.in, ...point.out].forEach(addCoordinate);
 }
 
-// Shapes: one path each
+// Shapes: one path each, and for a line its width, with round corners and flat ends
 add(shapes.length);
-shapes.forEach(([style], index) => add(10, styleNames.indexOf(style), 1, index, 0));
+for (const shape of shapes) {
+	add(10, styleNames.indexOf(shape.style), 1, pathKeys.indexOf(pathKey(shape)));
+	if (shape.stroke)
+		add(0x10, 1, 23, shape.stroke + 128, 2, 4);
+	else
+		add(0);
+}
 
-// ---- The resource file ----
+// ---- The output ----
 
-const hex = bytes.map((byte) => byte.toString(16).toUpperCase().padStart(2, "0")).join("");
-console.log("// Made by tools/make-icon.js. Do not edit.\n");
-console.log("resource vector_icon array {");
-for (const line of hex.match(/.{1,72}/g))
-	console.log(`\t$"${line}"`);
-console.log("};");
+if (process.argv[2] === "--hvif") {
+	fs.writeFileSync(process.argv[3], Buffer.from(bytes));
+} else {
+	const hex = bytes.map((byte) => byte.toString(16).toUpperCase().padStart(2, "0")).join("");
+	console.log("// Made by tools/make-icon.js. Do not edit.\n");
+	console.log("resource vector_icon array {");
+	for (const line of hex.match(/.{1,72}/g))
+		console.log(`\t$"${line}"`);
+	console.log("};");
+}
