@@ -4,6 +4,8 @@ A native MySQL and MariaDB GUI client for [Haiku OS](https://www.haiku-os.org), 
 
 **Status: early development.** All planned screens work. Version 0.1.1 is the latest release. Tested on 64-bit Haiku R1/beta6 with MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.4.
 
+![Spyhop on Haiku: the schema navigator, the SQL editor and the result of a query](docs/screenshots/editor.png)
+
 ## Installation
 
 You need 64-bit Haiku R1/beta6 or newer.
@@ -12,6 +14,16 @@ You need 64-bit Haiku R1/beta6 or newer.
 - **By hand:** download the `.hpkg` from the [Spritz Depot listing](https://spritzdepot.desktoponfire.com/app/io.github.theadin.spyhop) or from [GitHub releases](https://github.com/theadin/spyhop-haiku-sql-explorer/releases), and open it.
 
 The package contains the database driver (MariaDB Connector/C, LGPL). It does not install a database server.
+
+## Screenshots
+
+The table designer:
+
+![The table designer of Spyhop with the columns of a MySQL table](docs/screenshots/table-designer.png)
+
+The server status page:
+
+![The server status page of Spyhop with charts of queries, network traffic and connections](docs/screenshots/server-status.png)
 
 ## Features
 
