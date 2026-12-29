@@ -228,7 +228,7 @@ The safety rule holds from the first of these: generated SQL that changes anythi
   - Values stay the text the server sent. Numbers and times are compared by value when a column is sorted, also beyond the precision of a DOUBLE.
   - Rows are stored in large blocks (`ResultSet`), so the grid can read them while others arrive, without a lock around drawing.
   - After a `KILL QUERY` the session runs `DO SLEEP(0)`, and a statement only ends once a kill that is on its way has arrived. A late kill therefore cannot hit the next statement.
-  - Settings that the first release does not have (theme, manual commit, re-opening) are not in `AppSettings`, but a save keeps them in the file.
+  - Settings that this app does not have (now only the theme) are not in `AppSettings`, but a save keeps them in the file.
   - A `connections.json` that cannot be read is kept as `connections.json.damaged`. An unknown SSL mode in it means "Required".
 - Differences from the C# app:
   - `VerifyCA` also checks the host name, because Connector/C has no setting in between.
@@ -345,3 +345,16 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 - **Then found in 0.1.0-5, corrected in 0.1.0-6:** OpenSSL keeps errors in a list per thread, and closing a broken encrypted connection leaves one there. With the new half-second timeout the driver looked at that list whenever an answer took longer, and took the next connection of the same thread for broken: "TLS/SSL error: shutdown while in init". `ServerWait::Scope` now empties the list. A test shows it on every server with TLS, and another one uses connections where every answer takes 1.4 seconds. All database tests pass on the five servers. Of the window tests, 45 were run again and pass; the 3 of the suite `screen` could not run because of the screen saver.
 - **Starting the installed app from a script:** the variable for another data folder is `SPYHOP_DATA_DIRECTORY`. With a wrong name the app uses the user's own data and re-opens their connections.
 - **Corrected:** tests that had not been run before or only passed by luck. Two read the height of a view before the window was laid out. The ones that watch the orca now run alone (test suite `screen`), because Haiku does not draw a window that others cover. That includes the screen saver: `tools/app-tests.sh` then says that they were not run. On its own the orca moves at its 30 frames a second.
+
+### 2026-12-29: The Preferences window
+
+- **Built:** `app/preferences/PreferencesWindow` (File > "Preferences…", Command+comma, code `mprf`) with the row limit, editor font size, refresh rate and commit mode of new SQL tabs. `core/preferences/PreferencesForm` holds the check of the values, with the limits of the C# app's `SettingsDialog`. `AppSettings` got `startTabsInManualCommit` (`StartTabsInManualCommit` in the file, as in the C# app). The other three settings were already stored and used, but only the row limit could be changed, in the tab.
+- **As in the C# app:** the row limit is one setting for all tabs, so "Rows" in a tab and the window change the same value. Open tabs keep their font and commit mode, and open pages their rate.
+- **Also changed:** the "Rows" menu offers a limit that is not one of its own, for example 250, and a change shows in the other open tabs at once. Before, they kept showing the old one, although they used the new one.
+- **Differs from the C# app:** there is no theme. Text that is not a number is refused with a message; the C# window marks the field and OK keeps the last valid number.
+- **Verified:** it builds on the Haiku PC (hrev59866+105) without warnings, and all 405 unit tests of the core pass, 6 of them new. The app needs `scintilla_devel` and `lexilla_devel` on that PC; they had been removed on that day and were installed again.
+- **Tested from the Haiku PC on MySQL 8.0 and 8.4 and MariaDB 10.11 (without and with TLS) and 11.4:** the three new window tests and the test of the menu commands pass on all five. They cover Cancel, a wrong value, OK and the file, the row limit and font of a new tab, the rate of a new page, and that the session of a new tab really has `@@autocommit = 0`. A picture of the window was checked.
+- **All 51 window tests pass** on the same five servers.
+- **Seen again:** before that full run, Haiku's window server crashed (`app_server`, `EventDispatcher::_AddTokens` called by `_EventLoop`, a general protection fault), right after the first run of the new tests. All windows hung until the PC was restarted. It is the crash that was seen once on 2026-12-24, also between two test runs. It did not happen in the full run after the restart. The cause is not known, and it is not ruled out that the tests cause it.
+- **Not tested:** real mouse and keyboard use.
+- **Installed (2026-12-29):** package `spyhop-0.1.0-11` with this window is installed on the Haiku PC. It is not published, and the installed app was not started by a script.

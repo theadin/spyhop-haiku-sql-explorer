@@ -46,7 +46,7 @@ A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB,
 - Nothing is saved until you press "Apply changes". The SQL is shown first and can still be changed. All statements run in one transaction, and each one must find exactly one row, otherwise nothing is saved.
 
 **Transactions**
-- Every SQL tab starts in auto-commit mode. With "Auto-commit" off, changes wait until you press Commit or Roll back; the tab shows how many statements are waiting and can list them. START TRANSACTION in a script works the same way.
+- Every SQL tab starts in auto-commit mode, unless the preferences say otherwise. With "Auto-commit" off, changes wait until you press Commit or Roll back; the tab shows how many statements are waiting and can list them. START TRANSACTION in a script works the same way.
 - Closing a tab, a connection or the app asks first when something would be lost. After a lost connection the rest of a transaction is not run.
 - With an open connection, the question before quitting has two check boxes. The first one opens the same connections again the next time, and asks for passwords that are not saved. The second one also shows their results again, read-only and with the time they were read. The list and the results are also saved while the app runs, so they survive a crash.
 - Results to show again are kept in `results/` of the data folder, not encrypted but readable by you only. Results with more than 100,000 rows or 20 MB are left out. The files are deleted when you quit without the check boxes, or close or delete the connection.
@@ -55,6 +55,13 @@ A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB,
 - "Export…" below a result writes all its rows and columns to a CSV, JSON or SQL file (INSERT statements), in the order on screen and with edits that are not applied yet.
 - The Snippets tab beside the schemas keeps SQL you use often, with a name and a tag. It is inserted at the caret or opened in a new tab, and never run by itself. All connections share the snippets.
 - "Tips" (Command+I) compares the current SELECT, UPDATE or DELETE with the tables' indexes and the server's execution plan, and suggests how to make it faster. The statement is not run, and suggested SQL is only shown and copied.
+
+**Preferences** (File menu, Command+,)
+- Row limit per result: the most rows that are read for a statement without a LIMIT of its own; 0 is no limit. It is the same setting as "Rows" above the editor, so a change in one place shows in the other and in all open tabs.
+- Editor font size, from 8 to 40, for new SQL tabs.
+- Refresh every (s): how often the server status and client connections pages are read again, from 1 to 3600 seconds. A page that is already open keeps its rate, and a rate chosen on a page is for that page only.
+- Start new SQL tabs in manual-commit mode. This also counts for tabs that come back when a connection is opened. Each tab can still switch its own mode with "Auto-commit".
+- The colours follow the system, so there is no theme to choose.
 
 **Table designer**
 - "Create table…" and "Alter table…" in the navigator's menu open a tab with the columns, indexes, foreign keys, triggers and options of a table. Type into the cells, tick the boxes, or choose from the menus; drag a row or use Up and Down to move a column.
@@ -65,7 +72,7 @@ A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB,
 - Changing the character set of a table is for columns that are added later; the existing columns keep theirs.
 
 **Administration** (the Server menu)
-- Server status: queries per second, network traffic and connected threads as small charts, the most important numbers, and all counters of the server with a filter. It is read again every 2 seconds, or at the rate you choose.
+- Server status: queries per second, network traffic and connected threads as small charts, the most important numbers, and all counters of the server with a filter. It is read again every 2 seconds, or at the rate you choose on the page or in the preferences.
 - Client connections: who is connected and what they run. You can stop a statement or close a connection.
 - Users and privileges: add and drop accounts, set passwords, and grant or revoke privileges for the whole server or for one schema. The list of privileges comes from the server, so it fits MySQL and MariaDB. Privileges on single tables, columns and routines are only shown, on the Grants page.
 - System variables, with a filter. Global ones can be changed until the server restarts.

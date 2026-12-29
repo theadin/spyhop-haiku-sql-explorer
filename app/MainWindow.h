@@ -27,6 +27,9 @@ public:
 	// Opens the connections of the last time again, when the user wanted that. Sent once, when the app has started.
 	static constexpr uint32 kMessageReopenConnections = 'mreo';
 
+	// The settings were changed, here or in an SQL tab: the tabs show the ones that are in use now
+	static constexpr uint32 kMessageSettingsChanged = 'mset';
+
 	MainWindow();
 
 	void DispatchMessage(BMessage* message, BHandler* target) override;
@@ -56,6 +59,9 @@ public:
 	WorkspaceView* CurrentWorkspace() const;
 
 private:
+	static constexpr uint32 kMessagePreferences = 'mprf';
+
+	void EditPreferences();
 	BMenuBar* CreateMenuBar();
 	void FindPasswordAndConnect(const ConnectionProfile& profile, const Connected& connected);
 	void AskPasswordAndConnect(const ConnectionProfile& profile, const Connected& connected);

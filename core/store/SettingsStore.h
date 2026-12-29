@@ -14,6 +14,9 @@ struct AppSettings {
 	// How often the server status and the client connections are read again, unless another rate is chosen on the page
 	int refreshSeconds = 2;
 
+	// New SQL tabs start with auto-commit off: changes wait for Commit or Roll back. Each tab can switch its own mode.
+	bool startTabsInManualCommit = false;
+
 	// Version of the usage disclaimer the user accepted; 0 is never
 	int acceptedDisclaimerVersion = 0;
 

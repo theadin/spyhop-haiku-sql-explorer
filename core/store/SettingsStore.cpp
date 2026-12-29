@@ -33,6 +33,7 @@ SettingsStore::Load() const
 	settings.rowLimit = std::max(0, ValueOr(content, "RowLimit", settings.rowLimit));
 	settings.editorFontSize = std::clamp(ValueOr(content, "EditorFontSize", settings.editorFontSize), kMinFontSize, kMaxFontSize);
 	settings.refreshSeconds = RefreshInterval::Clamp(ValueOr(content, "RefreshSeconds", settings.refreshSeconds));
+	settings.startTabsInManualCommit = ValueOr(content, "StartTabsInManualCommit", false);
 	settings.acceptedDisclaimerVersion = ValueOr(content, "AcceptedDisclaimerVersion", settings.acceptedDisclaimerVersion);
 	settings.reopenConnections = ValueOr(content, "ReopenConnectionsOnStart", false);
 	settings.reopenResults = ValueOr(content, "ReopenResultsOnStart", false);
@@ -49,6 +50,7 @@ SettingsStore::Save(const AppSettings& settings) const
 	content["RowLimit"] = settings.rowLimit;
 	content["EditorFontSize"] = settings.editorFontSize;
 	content["RefreshSeconds"] = settings.refreshSeconds;
+	content["StartTabsInManualCommit"] = settings.startTabsInManualCommit;
 	content["AcceptedDisclaimerVersion"] = settings.acceptedDisclaimerVersion;
 	content["ReopenConnectionsOnStart"] = settings.reopenConnections;
 	content["ReopenResultsOnStart"] = settings.reopenResults;

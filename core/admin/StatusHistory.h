@@ -63,10 +63,14 @@ private:
 // How often a page reads its content again
 namespace RefreshInterval {
 
+// A second to an hour
+constexpr int kMinSeconds = 1;
+constexpr int kMaxSeconds = 3600;
+
 // The choices in seconds, with the one in use among them
 std::vector<int> Choices(int current);
 
-// Brings a number from the settings file into the allowed range, a second to an hour
+// Brings a number from the settings file into the allowed range
 int Clamp(int seconds);
 
 } // namespace RefreshInterval

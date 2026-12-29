@@ -93,7 +93,7 @@ RefreshInterval::Choices(int current)
 int
 RefreshInterval::Clamp(int seconds)
 {
-	return std::clamp(seconds, 1, 3600);
+	return std::clamp(seconds, kMinSeconds, kMaxSeconds);
 }
 
 } // namespace spyhop

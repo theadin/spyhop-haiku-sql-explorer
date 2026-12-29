@@ -13,6 +13,7 @@
 #include "app/connection/ConnectionWindow.h"
 #include "app/connection/ServerConnection.h"
 #include "app/home/HomeView.h"
+#include "app/preferences/PreferencesWindow.h"
 #include "app/support/Question.h"
 #include "app/support/TabPanel.h"
 #include "app/support/Worker.h"
@@ -75,6 +76,8 @@ MainWindow::CreateMenuBar()
 	fileMenu->AddItem(new BMenuItem("Save", new BMessage(WorkspaceView::kMessageSaveFile), 'S'));
 	fileMenu->AddItem(new BMenuItem("Save as…", new BMessage(WorkspaceView::kMessageSaveFileAs), 'S', B_SHIFT_KEY));
 	fileMenu->AddItem(new BMenuItem("Close SQL tab", new BMessage(WorkspaceView::kMessageCloseSqlTab), 'W'));
+	fileMenu->AddSeparatorItem();
+	fileMenu->AddItem(new BMenuItem("Preferences…", new BMessage(kMessagePreferences), ','));
 	fileMenu->AddSeparatorItem();
 	BMenuItem* quitItem = new BMenuItem("Quit", new BMessage(B_QUIT_REQUESTED), 'Q');
 	fileMenu->AddItem(quitItem);
@@ -183,6 +186,17 @@ MainWindow::MessageReceived(BMessage* message)
 		ReopenConnections();
 		return;
 	}
+	if (message->what == kMessagePreferences) {
+		EditPreferences();
+		return;
+	}
+	if (message->what == kMessageSettingsChanged) {
+		for (WorkspaceView* workspace : Workspaces()) {
+			for (SqlTabView* tab : workspace->SqlTabs())
+				tab->UpdateRowLimitLabel();
+		}
+		return;
+	}
 
 	// The menu's commands belong to the workspace that is shown
 	if (WorkspaceView* workspace = CurrentWorkspace()) {
@@ -190,6 +204,24 @@ MainWindow::MessageReceived(BMessage* message)
 			return;
 	}
 	BWindow::MessageReceived(message);
+}
+
+
+void
+MainWindow::EditPreferences()
+{
+	AppServices& services = AppServices::Get();
+	const std::optional<AppSettings> edited = PreferencesWindow::Edit(this, services.settings);
+	if (!edited)
+		return;
+
+	// They are used from now on, also when they cannot be kept for the next time
+	services.settings = *edited;
+	if (!services.settingsStore.Save(services.settings)) {
+		Question::Warn("Preferences", "The preferences could not be saved. They are used until you quit "
+			+ std::string(AppInfo::kDisplayName) + ".");
+	}
+	PostMessage(kMessageSettingsChanged);
 }
 
 

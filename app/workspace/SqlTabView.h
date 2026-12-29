@@ -83,6 +83,9 @@ public:
 	int UnappliedEditCount(bool withKeptResults = true) const;
 	const TransactionState& Transaction() const { return fTransaction; }
 
+	// The row limit is a setting that all tabs share, so it can be changed elsewhere
+	void UpdateRowLimitLabel();
+
 	// The results that can be shown again the next time. Edits that were not applied are not in them.
 	std::vector<SavedResult> ResultsToSave() const;
 	void ShowSavedResults(const std::vector<SavedResult>& results);
@@ -183,7 +186,6 @@ private:
 	void ShowResultMenu(int index, BPoint screenWhere);
 	void Record(const StatementResult& result);
 	void UpdateButtons();
-	void UpdateRowLimitLabel();
 	void SetStatus(const std::string& text);
 	bool WriteFile(const std::string& path);
 	void TitleChanged();

@@ -18,6 +18,7 @@
 #include <ctime>
 
 #include "app/AppServices.h"
+#include "app/MainWindow.h"
 #include "app/connection/ServerConnection.h"
 #include "app/editor/SqlEditor.h"
 #include "app/grid/ResultGrid.h"
@@ -34,6 +35,7 @@
 #include "core/db/DbError.h"
 #include "core/db/QueryProgressText.h"
 #include "core/edit/ResultEdits.h"
+#include "core/preferences/PreferencesForm.h"
 #include "core/sql/DataChangeStatement.h"
 #include "core/store/TextFile.h"
 #include "core/text/Ascii.h"
@@ -116,6 +118,7 @@ SqlTabView::SqlTabView(const std::shared_ptr<ServerConnection>& connection, cons
 	fFilePath(state.filePath),
 	fSchema(state.schema),
 	fIsModified(state.isModified),
+	fTransaction(!AppServices::Get().settings.startTabsInManualCommit),
 	fEditor(new SqlEditor("editor")),
 	fFindBar(new FindBar()),
 	fResults(new TabPanel("results"))
@@ -340,7 +343,7 @@ SqlTabView::MessageReceived(BMessage* message)
 			if (message->FindInt32("limit", &limit) == B_OK) {
 				AppServices::Get().settings.rowLimit = limit;
 				AppServices::Get().settingsStore.Save(AppServices::Get().settings);
-				UpdateRowLimitLabel();
+				Window()->PostMessage(MainWindow::kMessageSettingsChanged);
 			}
 			break;
 		}
@@ -400,7 +403,7 @@ SqlTabView::MenusBeginning()
 	fSchemaMenu->SetTargetForItems(this);
 
 	fRowLimitMenu->RemoveItems(0, fRowLimitMenu->CountItems(), true);
-	for (const int limit : { 100, 1000, 10000, 100000, 1000000, 0 }) {
+	for (const int limit : RowLimit::Choices(AppServices::Get().settings.rowLimit)) {
 		BMessage* message = new BMessage(kMessageRowLimit);
 		message->AddInt32("limit", limit);
 		BMenuItem* item

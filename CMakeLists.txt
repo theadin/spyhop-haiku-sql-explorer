@@ -71,6 +71,7 @@ add_library(spyhop_core STATIC
 	core/model/NameFilter.cpp
 	core/model/ResultSet.cpp
 	core/navigator/NavigatorTree.cpp
+	core/preferences/PreferencesForm.cpp
 	core/sql/DataChangeStatement.cpp
 	core/sql/JoinContextParser.cpp
 	core/sql/ObjectTemplates.cpp
@@ -138,6 +139,7 @@ add_executable(core_tests
 	tests/core/MetadataServiceTests.cpp
 	tests/core/NameFilterTests.cpp
 	tests/core/NavigatorTreeTests.cpp
+	tests/core/PreferencesTests.cpp
 	tests/core/QueryExecutorTests.cpp
 	tests/core/QueryRunTests.cpp
 	tests/core/QueryShapeTests.cpp
@@ -241,6 +243,7 @@ if(HAIKU AND TARGET spyhop_db)
 		app/grid/EditTable.cpp
 		app/grid/ResultGrid.cpp
 		app/home/HomeView.cpp
+		app/preferences/PreferencesWindow.cpp
 		app/snippets/SnippetWindow.cpp
 		app/snippets/SnippetsView.cpp
 		app/support/ClipboardText.cpp
@@ -287,6 +290,7 @@ if(HAIKU AND TARGET spyhop_db)
 		tests/app/DesignerTests.cpp
 		tests/app/EditTests.cpp
 		tests/app/HomeTests.cpp
+		tests/app/PreferencesTests.cpp
 		tests/app/ReopenTests.cpp
 		tests/app/TestApp.cpp
 		tests/app/ToolTests.cpp
