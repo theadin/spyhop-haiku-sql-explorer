@@ -16,4 +16,8 @@ The database driver, version 3.4.8, under the LGPL 2.1 (or later). Its source is
 
 Put it on the Haiku PC as `~/spyhop-sdk/connector-c/src.tar.gz` and run `sh tools/build-connector.sh` there. The script checks the file, and builds with the OpenSSL and zlib that come with Haiku. The login methods are part of the library; `mysql_clear_password` is left out, because it sends the password as readable text.
 
-The package contains the library as a file of its own (`lib/libmariadb.so.3` next to the program) with its licence, so it can be replaced by another build.
+The package contains the library as a file of its own (`lib/libmariadb.so.3` next to the program), so it can be replaced by another build. The LGPL text is in the package as `documentation/packages/spyhop/COPYING.LIB`.
+
+## Notices in the package
+
+The program also contains parts of Haiku's static libraries, among them `BColumnListView` (Open Tracker License). [package/LICENSE-Spyhop](../package/LICENSE-Spyhop) has the notices of all code of others in the package. Keep it up to date when a library is added or updated.

@@ -68,11 +68,11 @@ CLAUDE.md, README.md, Claude_Plan.md
 - **You (on the Haiku PC):**
   - Install Haiku (a wired network connection is safest).
   - Turn on the SSH server (OpenSSH ships with Haiku).
-  - Put `C:\Users\adina\.ssh\id_ed25519.pub` into `~/config/settings/ssh/authorized_keys`.
+  - Put your public SSH key into `~/config/settings/ssh/authorized_keys`.
   - Tell me the PC's address.
   - Login is by key only: I never type a password.
 - **Me:**
-  - With your OK, add a `Host haiku` entry to `C:\Users\adina\.ssh\config`.
+  - With your OK, add a `Host haiku` entry to your SSH configuration.
   - Over SSH, install the development packages: `scintilla_devel` and `lexilla_devel` (CMake and g++ are already there).
   - Downloads (doctest, nlohmann/json) are confirmed with you one by one, with file name, source and size.
 - **Test servers:** MySQL 8.4 and MariaDB 11.4 containers in Docker Desktop on this PC, reachable from the Haiku PC. I'll ask before starting them.
@@ -203,7 +203,7 @@ The safety rule holds from the first of these: generated SQL that changes anythi
   - The editor class is `BScintillaView` (`ScintillaView.h`), a `BScrollView` with `SendMessage(...)` and a virtual `NotificationReceived(SCNotification*)`. The lexer comes from `CreateLexer("mysql")`.
   - Haiku's OpenSSH reads keys from `~/config/settings/ssh/authorized_keys`.
   - Silent screenshot: `screenshot -s -f png FILE`.
-- Haiku PC checked over SSH (key login works, user `user`, address 192.168.1.139 at the time):
+- Haiku PC checked over SSH (key login works):
   - Haiku R1/beta6 (hrev59866+101), x86_64, Core i7-3770, 449 GiB free.
   - Already there: g++ 15.3.0, CMake, make, Git, `findpaths`, `screenshot`. Not there: Ninja, MariaDB, Scintilla, Lexilla.
   - Available in its repositories: `mariadb` and `mariadb_devel` 11.7.2-1, `scintilla_devel` 5.3.4-2, `lexilla_devel` 5.4.6-1, `nlohmann_json`. doctest is not.
@@ -253,6 +253,7 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 - **Icon in Haiku's style (2026-12-27):** the blue tile is gone. The orca and the database stand free, with a black outline, light from the upper left and a shadow to the right, like Haiku's own icons. `rc` compiles it and Haiku's HVIF translator draws it correctly at 64 pixels. Package revision 8 has it and is installed on the Haiku PC, where the desktop shows it correctly. **Not tested:** how it looks in Deskbar.
 - **Tested:** the app starts from the unpacked package and loads its own driver; all window and database tests pass on the five servers with that driver. **Not tested:** installing the package (that needs the user's OK).
 - **Licence (decided 2026-12-24):** Spyhop is under the MIT licence. The text is in `LICENSE`, and in `package/LICENSE-Spyhop` for the package.
+- **Licence notices (2026-12-29):** a check of the published package found that notices of code it contains were missing: Haiku's `BColumnListView` (Open Tracker License), PHP and Lucent code in Connector/C, and the LGPL text itself. They are now in `package/LICENSE-Spyhop`, `PackageInfo.in` and `tools/build-package.sh`. Package revision 10 has them (sha256 `ae736d36b085391fe88c64591a831509172d57e958ed83c50110118e4c7ff2e0`); its program and driver are identical to those of revision 9, and the core tests pass. It is published in the GitHub release `v0.1.0`, together with the source archive of Connector/C; both downloads have the right checksum. Revision 9, without the notices, is still in the release because the Spritz Depot listing downloads it. **Not done:** changing the listing to revision 10 (the new values are in `dist/spritz-depot-listing.md`), then removing revision 9, and installing revision 10. The tag `v0.1.0` stays on the commit before these fixes.
 - **Release 0.1.0 prepared (2026-12-29):** package revision 9 has the homepage in its metadata and a README that no longer says there is no release. Its program and driver are identical to those of revision 8; the core tests pass. It is published as GitHub release `v0.1.0`. `dist/` (not in git) has the package, the release notes and the text for the Spritz Depot listing. The user installed revision 9 from the GitHub release on the Haiku PC, where `scintilla` and `lexilla` were already installed: the file has the published checksum, and the app starts from Deskbar. **Not done:** installing on a PC without `scintilla` and `lexilla`.
 - **Spritz Depot (2026-12-29):** the user published the listing, <https://spritzdepot.desktoponfire.com/app/io.github.theadin.spyhop>. Checked: its text and details, that the icon and screenshots load, and that its download has the published checksum. It points to a fixed version, so every new release needs its URL, version and sha256 updated there. The three screenshots are in `dist/screenshots`, taken in light mode with invented data on MySQL 8.0. The window title in them was set by hand, because the real one shows the address of the server.
 

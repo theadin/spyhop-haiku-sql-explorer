@@ -20,6 +20,8 @@ cp "$build/Spyhop" "$app/Spyhop"
 cp "$driver/lib/libmariadb.so.3" "$app/lib/"
 cp "$project/package/LICENSE-Spyhop" "$stage/data/licenses/Spyhop"
 cp "$project/README.md" "$stage/documentation/packages/spyhop/"
+# The LGPL asks for its text to come with the driver
+cp "$driver/COPYING.LIB" "$stage/documentation/packages/spyhop/"
 ln -s ../../../../apps/Spyhop/Spyhop "$stage/data/deskbar/menu/Applications/Spyhop"
 sed "s/@VERSION@/$version/g; s/@REVISION@/$revision/g" "$project/package/PackageInfo.in" > "$stage/.PackageInfo"
 

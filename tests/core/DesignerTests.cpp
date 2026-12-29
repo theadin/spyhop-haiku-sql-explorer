@@ -553,12 +553,12 @@ TEST_CASE("Trigger statement: written for another table")
 
 TEST_CASE("Trigger statement: the template of a new trigger")
 {
-	CHECK(TriggerStatement::Template("iotx", "adin", "BEFORE", "INSERT", {}) == "CREATE DEFINER = CURRENT_USER TRIGGER "
-		"`iotx`.`adin_BEFORE_INSERT` BEFORE INSERT ON `adin` FOR EACH ROW\nBEGIN\n\nEND");
-	const auto header = TriggerStatement::Read(TriggerStatement::Template("iotx", "adin", "BEFORE", "INSERT",
-		{ "adin_BEFORE_INSERT", "ADIN_before_insert_1" }));
+	CHECK(TriggerStatement::Template("shop", "members", "BEFORE", "INSERT", {}) == "CREATE DEFINER = CURRENT_USER TRIGGER "
+		"`shop`.`members_BEFORE_INSERT` BEFORE INSERT ON `members` FOR EACH ROW\nBEGIN\n\nEND");
+	const auto header = TriggerStatement::Read(TriggerStatement::Template("shop", "members", "BEFORE", "INSERT",
+		{ "members_BEFORE_INSERT", "MEMBERS_before_insert_1" }));
 	REQUIRE(header.has_value());
-	CHECK(header->name == "adin_BEFORE_INSERT_2");
+	CHECK(header->name == "members_BEFORE_INSERT_2");
 	CHECK(header->HasBody());
 }
 

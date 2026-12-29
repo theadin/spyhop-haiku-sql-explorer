@@ -48,8 +48,8 @@ TargetNames(std::string_view text)
 TEST_CASE("Table references: schemas, aliases and backticks are read")
 {
 	// The case from a bug report: the table is not in the default schema, and the caret is in the WHERE
-	CHECK(NamesIn("SELECT * FROM iotx_custom_tables.custom_table_142_9789 WHERE prim")
-		== "iotx_custom_tables.custom_table_142_9789");
+	CHECK(NamesIn("SELECT * FROM shop_archive.orders_2025_12 WHERE prim")
+		== "shop_archive.orders_2025_12");
 	CHECK(NamesIn("SELECT * FROM orders") == "orders");
 	CHECK(NamesIn("SELECT * FROM `shop`.`my table` AS x") == "shop.my table x");
 }

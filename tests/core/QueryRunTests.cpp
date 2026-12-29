@@ -153,10 +153,10 @@ TEST_CASE("Query monitor: a second result set counts its own rows")
 
 TEST_CASE("Expected rows: a plain SELECT from one table reads the whole table")
 {
-	const auto qualified = ExpectedRows::FindWholeTable("SELECT * FROM `iotx`.`log_ai_api_calls` ORDER BY id desc;");
+	const auto qualified = ExpectedRows::FindWholeTable("SELECT * FROM `shop`.`event_log` ORDER BY id desc;");
 	REQUIRE(qualified.has_value());
-	CHECK(qualified->schema == "iotx");
-	CHECK(qualified->table == "log_ai_api_calls");
+	CHECK(qualified->schema == "shop");
+	CHECK(qualified->table == "event_log");
 
 	for (const char* sql : { "SELECT * FROM orders", "select o.id, o.`name` from orders AS o limit 10" }) {
 		CAPTURE(sql);

@@ -13,11 +13,15 @@ licenses {
 	"Spyhop"
 	"GNU LGPL v2.1"
 	"MIT"
+	"Apache v2"
 }
 copyrights {
 	"2026 Adin Aronson"
-	"2012-2026 MariaDB Corporation AB, and others (MariaDB Connector/C)"
-	"2013-2026 Niels Lohmann (JSON for Modern C++)"
+	"2000-2025 MariaDB Corporation AB, and others (MariaDB Connector/C)"
+	"2006-2011 The PHP Group (parts of MariaDB Connector/C)"
+	"1991-2000 Be Incorporated (BColumnListView)"
+	"2001-2026 Haiku, Inc. and contributors (parts of Haiku's static libraries)"
+	"2013-2025 Niels Lohmann, and others (JSON for Modern C++)"
 }
 urls {
 	"https://github.com/theadin/spyhop-haiku-sql-explorer"

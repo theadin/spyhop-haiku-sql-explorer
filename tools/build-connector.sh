@@ -44,6 +44,6 @@ cmake -S "mariadb-connector-c-$version-src" -B build \
 cmake --build build --parallel 7
 cmake --install build > install.log
 
-# The licence goes into the package with the library
+# The licence goes into the package with the library (see tools/build-package.sh)
 cp "mariadb-connector-c-$version-src/COPYING.LIB" install/
 find install -type f | grep -v -E '/(man|headers)/' | xargs ls -l
