@@ -9,7 +9,7 @@
 #   app_tests    tests of the app's windows against a real server (run them with tools/app-tests.sh)
 
 cmake_minimum_required(VERSION 3.20)
-project(Spyhop VERSION 0.1.0 LANGUAGES CXX)
+project(Spyhop VERSION 0.1.1 LANGUAGES CXX)
 
 # C++20 without compiler-specific extensions
 set(CMAKE_CXX_STANDARD 20)

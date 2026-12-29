@@ -358,3 +358,10 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 - **Seen again:** before that full run, Haiku's window server crashed (`app_server`, `EventDispatcher::_AddTokens` called by `_EventLoop`, a general protection fault), right after the first run of the new tests. All windows hung until the PC was restarted. It is the crash that was seen once on 2026-12-24, also between two test runs. It did not happen in the full run after the restart. The cause is not known, and it is not ruled out that the tests cause it.
 - **Not tested:** real mouse and keyboard use.
 - **Installed (2026-12-29):** package `spyhop-0.1.0-11` with this window is installed on the Haiku PC. It is not published, and the installed app was not started by a script.
+
+### 2026-12-29: Release 0.1.1 prepared
+
+- **Contents:** the Preferences window, and the shorter author line in the About window. The version is 0.1.1 in `CMakeLists.txt` and the README.
+- **Package:** `dist/spyhop-0.1.1-1-x86_64.hpkg` (sha256 `344c21712b686cc6caef7c9e3be4514d10cc17bd5aa739754907a5c0565d38ae`), with the release notes in `dist/release-notes-0.1.1.md`. The source archive of Connector/C is the same as for 0.1.0 and has to be attached again.
+- **Checked:** a full build without warnings, and the core tests. The package was installed on the Haiku PC, where it replaced 0.1.0-11; the installed program is the one that was built. The window and database tests were not run again: only the version number changed since the window tests passed.
+- **Not done:** publishing. The GitHub release needs the tag `v0.1.1` and only one `.hpkg` of its own. The release `v0.1.0` and its files stay on GitHub (decided by the user). The Spritz Depot listing follows the latest release, so nothing should have to be entered there; its download is to be checked some minutes later.

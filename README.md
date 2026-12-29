@@ -2,7 +2,7 @@
 
 A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB, written in C++.
 
-**Status: early development.** All planned screens work. Version 0.1.0 is the first release. Tested on Haiku R1/beta6 with MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.4.
+**Status: early development.** All planned screens work. Version 0.1.1 is the latest release. Tested on Haiku R1/beta6 with MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.4.
 
 ## Features
 
