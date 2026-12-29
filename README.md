@@ -114,3 +114,5 @@ See [third_party/README.md](third_party/README.md).
 ## License
 
 Spyhop is under the [MIT license](LICENSE). The libraries it uses keep their own licenses.
+
+Spyhop is not affiliated with Oracle or MariaDB. MySQL and MariaDB are trademarks of their owners.
