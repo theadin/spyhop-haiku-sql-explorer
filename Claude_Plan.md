@@ -250,9 +250,10 @@ The safety rule holds from the first of these: generated SQL that changes anythi
 - `tools/build-connector.sh` builds Connector/C 3.4.8 from its unchanged source on Haiku, with the login methods built in and without `mysql_clear_password`. The project now uses that library for development too.
 - `tools/package.sh` makes `dist/spyhop-0.1.0-1-x86_64.hpkg` (about 840 KB): program, driver, licences, Deskbar entry, icon. It needs Haiku R1/beta6, `scintilla` and `lexilla`.
 - The icon is made by `tools/make-icon.js` after the Spyhop artwork.
-- **Icon in Haiku's style (2026-12-27):** the blue tile is gone. The orca and the database stand free, with a black outline, light from the upper left and a shadow to the right, like Haiku's own icons. `rc` compiles it and Haiku's HVIF translator draws it correctly at 64 pixels. Package revision 8 has it and is installed on the Haiku PC. **Not tested:** how it looks on the desktop and in Deskbar (the screen saver was on).
+- **Icon in Haiku's style (2026-12-27):** the blue tile is gone. The orca and the database stand free, with a black outline, light from the upper left and a shadow to the right, like Haiku's own icons. `rc` compiles it and Haiku's HVIF translator draws it correctly at 64 pixels. Package revision 8 has it and is installed on the Haiku PC, where the desktop shows it correctly. **Not tested:** how it looks in Deskbar.
 - **Tested:** the app starts from the unpacked package and loads its own driver; all window and database tests pass on the five servers with that driver. **Not tested:** installing the package (that needs the user's OK).
 - **Licence (decided 2026-12-24):** Spyhop is under the MIT licence. The text is in `LICENSE`, and in `package/LICENSE-Spyhop` for the package.
+- **Release 0.1.0 prepared (2026-12-29):** package revision 9 has the homepage in its metadata and a README that no longer says there is no release. Its program and driver are identical to those of revision 8; the core tests pass. It is published as GitHub release `v0.1.0`. `dist/` (not in git) has the package, the release notes and the text for the Spritz Depot listing. **Not done:** installing revision 9, the listing, and screenshots for it.
 
 ### 2026-12-23: Editing results and manual commit
 

@@ -19,6 +19,9 @@ copyrights {
 	"2012-2026 MariaDB Corporation AB, and others (MariaDB Connector/C)"
 	"2013-2026 Niels Lohmann (JSON for Modern C++)"
 }
+urls {
+	"https://github.com/theadin/spyhop-haiku-sql-explorer"
+}
 provides {
 	spyhop = @VERSION@
 	app:Spyhop = @VERSION@
