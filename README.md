@@ -1,8 +1,17 @@
 # Spyhop - SQL Explorer for Haiku
 
-A native [Haiku](https://www.haiku-os.org) desktop client for MySQL and MariaDB, written in C++.
+A native MySQL and MariaDB GUI client for [Haiku OS](https://www.haiku-os.org), written in C++. Browse schemas, write and run SQL, edit results, design tables and manage the server: a lightweight Haiku alternative to tools like MySQL Workbench, HeidiSQL and DBeaver.
 
-**Status: early development.** All planned screens work. Version 0.1.1 is the latest release. Tested on Haiku R1/beta6 with MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.4.
+**Status: early development.** All planned screens work. Version 0.1.1 is the latest release. Tested on 64-bit Haiku R1/beta6 with MySQL 8.0 and 8.4 and MariaDB 10.11 and 11.4.
+
+## Installation
+
+You need 64-bit Haiku R1/beta6 or newer.
+
+- **With HaikuDepot:** add the repository `https://spritzdepot.desktoponfire.com/repo/x86_64/current`, then install Spyhop like any other package.
+- **By hand:** download the `.hpkg` from the [Spritz Depot listing](https://spritzdepot.desktoponfire.com/app/io.github.theadin.spyhop) or from [GitHub releases](https://github.com/theadin/spyhop-haiku-sql-explorer/releases), and open it.
+
+The package contains the database driver (MariaDB Connector/C, LGPL). It does not install a database server.
 
 ## Features
 
